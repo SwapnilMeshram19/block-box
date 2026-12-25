@@ -1,0 +1,43 @@
+name: Android dev build
+
+# Makes "Block Box Dev" for your phone. Run it by hand: Actions, Android dev build, Run workflow.
+# A new build is needed only when a native library or app.config.ts changes.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: android-dev-build
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  APP_VARIANT: development
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Make the Android project
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: block-box-dev
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
