@@ -5,22 +5,25 @@ Splitter. You do not need Android Studio.
 
 ## Test it on your phone
 
-You need [Node.js 22](https://nodejs.org) on your computer.
+You need Expo Go for SDK 58 on your phone, from [expo.dev/go](https://expo.dev/go).
 
-1. On GitHub, open **Actions → Android dev build → Run workflow**. When it finishes, open the run and
-   download **block-box-dev**. Unzip it and install the APK on your phone. You do this only once,
-   and again when a native library changes.
-2. In VS Code, open this folder, then open **Terminal → New Terminal** and run:
+1. On GitHub, open **Code → Codespaces → Create codespace on main**. Wait until the setup finishes.
+2. In the codespace terminal, run:
 
    ```bash
-   npm install
    npm start
    ```
 
-3. Open **Block Box Dev** on the phone and scan the QR code from the terminal.
+3. Scan the QR code with Expo Go. The phone can be on any network.
 
-When a file changes, the phone updates by itself. `npm run start:lan` is faster, if the phone and the
-computer are on the same Wi-Fi.
+When a file changes, the phone updates by itself. Stop the app with Ctrl+C. Stop the codespace when you
+finish, so it does not use up your free hours.
+
+On your own computer, install [Node.js 22](https://nodejs.org) and run `npm install` first.
+`npm run start:lan` is faster there, if the phone is on the same Wi-Fi.
+
+Expo Go cannot show AdMob ads. When ads are added, run **Actions → Android dev build** on GitHub,
+install the APK it makes, and use `npm run start:dev-build`.
 
 ## Commands
 
