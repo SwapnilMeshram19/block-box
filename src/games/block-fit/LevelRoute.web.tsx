@@ -4,7 +4,7 @@ import { WithSkiaWeb } from '@shopify/react-native-skia/lib/module/web';
 export default function LevelInBrowser() {
   return (
     <WithSkiaWeb
-      getComponent={() => import('@/games/block-fit/LevelScreen')}
+      getComponent={() => import('./LevelScreen')}
       opts={{ locateFile: (file: string) => `/${file}` }}
     />
   );

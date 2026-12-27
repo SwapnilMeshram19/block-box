@@ -25,3 +25,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # The browser tests cannot see a file that breaks only the phone version.
+      - run: npm run bundle:android

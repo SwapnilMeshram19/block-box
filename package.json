@@ -50,6 +50,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "expo lint --max-warnings 0",
     "format": "prettier --write src scripts app.config.ts",
+    "bundle:android": "expo export --platform android --output-dir dist-android",
     "levels:make": "tsx scripts/generate-levels.ts",
     "check": "npm run typecheck && npm run lint && npm test -- --ci"
   },
