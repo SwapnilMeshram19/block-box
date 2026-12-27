@@ -16,28 +16,35 @@ export interface Layout {
   slotWidth: number;
 }
 
-const INSET = 6;
-const SPACE = 14;
+const INSET = 5;
+const GAP = 3;
+/** Space beside the board. Small, so that the board is as big as the screen allows. */
+const SIDE = 8;
 const MIN_TRAY = 120;
+/** Space kept free under the pieces, away from the edge of the phone. */
+const BOTTOM = 16;
 
 export function makeLayout(width: number, height: number): Layout {
-  const widest = Math.min(width - 32, 520, height - SPACE * 2 - MIN_TRAY);
-  const pitch = Math.max(20, Math.floor((widest - INSET * 2) / SIZE));
-  const gap = 3;
-  const boardSize = pitch * SIZE - gap + INSET * 2;
-  const boardX = Math.round((width - boardSize) / 2);
-  const trayY = boardSize + SPACE;
+  const widest = Math.min(width - SIDE * 2, 600, height - MIN_TRAY - BOTTOM);
+  const pitch = Math.max(20, Math.floor((widest - INSET * 2 + GAP) / SIZE));
+  const boardSize = pitch * SIZE - GAP + INSET * 2;
+  // Tall enough for a piece of five cells at tray size.
+  const trayHeight = Math.max(MIN_TRAY, Math.min(pitch * 3.6, height - boardSize - BOTTOM));
+  // Tall phones have space left over. Share it out, so nothing sits squeezed at the top.
+  const spare = Math.max(0, height - boardSize - trayHeight - BOTTOM);
+  const boardY = Math.round(Math.min(spare * 0.3, 48));
+  const trayWidth = Math.min(width, boardSize + SIDE * 2);
   return {
     pitch,
-    cell: pitch - gap,
+    cell: pitch - GAP,
     inset: INSET,
-    boardX,
-    boardY: 0,
+    boardX: Math.round((width - boardSize) / 2),
+    boardY,
     boardSize,
-    trayX: boardX,
-    trayY,
-    trayWidth: boardSize,
-    trayHeight: Math.max(MIN_TRAY, Math.min(176, height - trayY - SPACE)),
-    slotWidth: boardSize / TRAY_SIZE,
+    trayX: Math.round((width - trayWidth) / 2),
+    trayY: Math.round(boardY + boardSize + Math.min(spare * 0.3, 40)),
+    trayWidth,
+    trayHeight,
+    slotWidth: trayWidth / TRAY_SIZE,
   };
 }

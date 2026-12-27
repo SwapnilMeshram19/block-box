@@ -123,12 +123,17 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
         />
         <View style={styles.goals}>
           <View style={styles.goal}>
-            <Star size={28} />
-            <Txt size={20}>{`${state.starsTotal - state.starsLeft} of ${state.starsTotal}`}</Txt>
+            <Star size={36} />
+            <Txt
+              size={30}
+              weight="semibold"
+            >{`${state.starsTotal - state.starsLeft}/${state.starsTotal}`}</Txt>
           </View>
           <View style={styles.goal}>
-            <Icon name="moves" size={28} />
-            <Txt size={20}>{left === 1 ? '1 move' : `${left} moves`}</Txt>
+            <Icon name="moves" size={34} />
+            <Txt size={30} weight="semibold" accessibilityLabel={`${left} moves left`}>
+              {left}
+            </Txt>
           </View>
         </View>
         <View
@@ -226,7 +231,13 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  goals: { flexDirection: 'row', justifyContent: 'space-evenly', paddingTop: 4, paddingBottom: 16 },
+  goals: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 56,
+    paddingTop: 4,
+    paddingBottom: 14,
+  },
   goal: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   place: { position: 'absolute' },
   hint: { textAlign: 'center' },

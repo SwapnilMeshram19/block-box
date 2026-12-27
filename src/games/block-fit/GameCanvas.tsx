@@ -70,14 +70,6 @@ export const GameCanvas = memo(function GameCanvas(props: Props) {
       }}
     >
       <Group transform={[{ translateY: CANVAS_TOP }]}>
-        <RoundedRect
-          x={layout.trayX}
-          y={layout.trayY}
-          width={layout.trayWidth}
-          height={layout.trayHeight}
-          r={radius}
-          color={colors.board}
-        />
         <Group transform={[{ translateX: boardX }, { translateY: boardY }]}>
           <RoundedRect
             x={0}
@@ -312,9 +304,9 @@ function PieceNode({
   const width = cols * pitch;
   const height = rows * pitch;
   const restScale = Math.min(
-    0.66,
-    (layout.slotWidth - 14) / width,
-    (layout.trayHeight - 24) / height,
+    0.64,
+    (layout.slotWidth - 16) / width,
+    (layout.trayHeight - 8) / height,
   );
   const paths = useMemo(() => {
     const r = Math.round(layout.cell * 0.18);
