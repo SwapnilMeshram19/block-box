@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -8,34 +8,39 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Scene } from '@/ui/scenes';
 import { colors } from '@/ui/theme';
+import { linesAt, snap, type DragState } from './drag';
 import type { Layout } from './layout';
-import { PIECES, type Cell, type PieceId } from './pieces';
+import { PIECES, type PieceId } from './pieces';
+import { SceneWindow } from './SceneWindow';
+import { cellsPath, piecePath } from './shapes';
 
 interface Props {
   layout: Layout;
   slot: number;
   piece: PieceId;
   scene: Scene;
+  drag: DragState;
   /** False when the piece fits nowhere on the board. */
   usable: boolean;
   onLift: () => void;
-  /** Place of the piece in cells. It can be between two cells. Rounded to half cells. */
-  onHover: (slot: number, row: number, col: number) => void;
   onDrop: (slot: number, row: number, col: number) => void;
-  onCancel: () => void;
 }
 
 /** Space between the finger and the piece, so the finger does not hide it. */
 const FINGER_GAP = 44;
+/** White edge of a piece in the hand. The drawing has this much space around it. */
 const EDGE = 3;
 const SETTLE = { damping: 22, stiffness: 260 };
+const NONE = -99;
 
 export const TrayPiece = memo(function TrayPiece(props: Props) {
-  const { layout, slot, piece, scene, usable, onLift, onHover, onDrop, onCancel } = props;
+  const { layout, slot, piece, scene, drag, usable, onLift, onDrop } = props;
+  const { filled, litRows, litCols } = drag;
   const { pitch, boardSize, boardX, boardY, inset } = layout;
   const { rows, cols, cells } = PIECES[piece];
   const width = cols * pitch;
@@ -55,36 +60,11 @@ export const TrayPiece = memo(function TrayPiece(props: Props) {
   const dy = useSharedValue(0);
   const grabX = useSharedValue(0);
   const grabY = useSharedValue(0);
-  const lastRow = useSharedValue(-99);
-  const lastCol = useSharedValue(-99);
-
-  /** Top left corner of the piece at full size. */
-  const left = () => {
-    'worklet';
-    return slotCx + dx.get() + lift.get() * grabX.get() - width / 2;
-  };
-  const top = () => {
-    'worklet';
-    return slotCy + dy.get() + lift.get() * (grabY.get() - height / 2 - FINGER_GAP) - height / 2;
-  };
-
-  const goHome = () => {
-    'worklet';
-    lift.set(withTiming(0, { duration: 180 }));
-    dx.set(withSpring(0, SETTLE));
-    dy.set(withSpring(0, SETTLE));
-  };
-
-  /** Where the piece will be once the lift has finished, in cells. */
-  const cellAt = (tx: number, ty: number) => {
-    'worklet';
-    const x = slotCx + tx + grabX.get() - width / 2;
-    const y = slotCy + ty + grabY.get() - height - FINGER_GAP;
-    return {
-      row: Math.round(((y - boardY - inset) / pitch) * 2) / 2,
-      col: Math.round(((x - boardX - inset) / pitch) * 2) / 2,
-    };
-  };
+  /** Last checked place in half cells, and the place on the board where the piece would land. */
+  const checkedRow = useSharedValue(NONE);
+  const checkedCol = useSharedValue(NONE);
+  const landRow = useSharedValue(NONE);
+  const landCol = useSharedValue(NONE);
 
   const pan = usePanGesture({
     minDistance: 0,
@@ -93,7 +73,7 @@ export const TrayPiece = memo(function TrayPiece(props: Props) {
       'worklet';
       grabX.set(e.x - e.translationX - layout.slotWidth / 2);
       grabY.set(e.y - e.translationY - layout.trayHeight / 2);
-      lastRow.set(-99);
+      checkedRow.set(NONE);
       lift.set(withTiming(1, { duration: 120 }));
       scheduleOnRN(onLift);
     },
@@ -101,112 +81,99 @@ export const TrayPiece = memo(function TrayPiece(props: Props) {
       'worklet';
       dx.set(e.translationX);
       dy.set(e.translationY);
-      const { row, col } = cellAt(e.translationX, e.translationY);
-      if (row !== lastRow.get() || col !== lastCol.get()) {
-        lastRow.set(row);
-        lastCol.set(col);
-        scheduleOnRN(onHover, slot, row, col);
-      }
+      const x = slotCx + e.translationX + grabX.get() - width / 2;
+      const y = slotCy + e.translationY + grabY.get() - height - FINGER_GAP;
+      const row = Math.round(((y - boardY - inset) / pitch) * 2) / 2;
+      const col = Math.round(((x - boardX - inset) / pitch) * 2) / 2;
+      if (row === checkedRow.get() && col === checkedCol.get()) return;
+      checkedRow.set(row);
+      checkedCol.set(col);
+      const spot = snap(filled.get(), cells, row, col);
+      const lines = spot ? linesAt(filled.get(), cells, spot.row, spot.col) : { rows: 0, cols: 0 };
+      landRow.set(spot ? spot.row : NONE);
+      landCol.set(spot ? spot.col : NONE);
+      litRows.set(lines.rows);
+      litCols.set(lines.cols);
     },
     onDeactivate: (e) => {
       'worklet';
-      // The board hides this piece if the drop is allowed. If not, it is on its way back already.
-      goHome();
-      if (e.canceled) {
-        scheduleOnRN(onCancel);
+      const row = landRow.get();
+      const col = landCol.get();
+      landRow.set(NONE);
+      landCol.set(NONE);
+      litRows.set(0);
+      litCols.set(0);
+      if (e.canceled || row === NONE) {
+        lift.set(withTiming(0, { duration: 180 }));
+        dx.set(withSpring(0, SETTLE));
+        dy.set(withSpring(0, SETTLE));
         return;
       }
-      const { row, col } = cellAt(e.translationX, e.translationY);
+      // Slide into place. React then takes this piece away and draws it on the board.
+      const x = boardX + inset + col * pitch;
+      const y = boardY + inset + row * pitch;
+      dx.set(withTiming(x + width / 2 - slotCx - grabX.get(), { duration: 60 }));
+      dy.set(withTiming(y + height + FINGER_GAP - slotCy - grabY.get(), { duration: 60 }));
       scheduleOnRN(onDrop, slot, row, col);
     },
   });
 
-  const pieceStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: left() },
-      { translateY: top() },
-      { scale: interpolate(lift.get(), [0, 1], [restScale, 1]) },
-    ],
-    zIndex: lift.get() > 0 ? 10 : 1,
-  }));
+  // Only this one view moves with the finger.
+  const pieceStyle = useAnimatedStyle(() => {
+    const up = lift.get();
+    return {
+      transform: [
+        { translateX: slotCx + dx.get() + up * grabX.get() - width / 2 - EDGE },
+        {
+          translateY:
+            slotCy + dy.get() + up * (grabY.get() - height / 2 - FINGER_GAP) - height / 2 - EDGE,
+        },
+        { scale: interpolate(up, [0, 1], [restScale, 1]) },
+      ],
+    };
+  });
   const edgeStyle = useAnimatedStyle(() => ({ opacity: lift.get() }));
-
-  // The scene stays still behind the piece while the piece moves, like looking through a window.
-  // In the tray the piece shows the middle of the scene, where the colours are brightest.
-  const sceneStyle = useAnimatedStyle(() => {
-    const maxX = boardSize - width;
-    const maxY = boardSize - height;
-    const x = Math.min(Math.max(left() - boardX, 0), maxX);
-    const y = Math.min(Math.max(top() - boardY, 0), maxY);
-    const restY = Math.min(boardSize * 0.3, maxY);
+  const ghostStyle = useAnimatedStyle(() => {
+    const shown = landRow.get() !== NONE;
     return {
-      transform: [{ translateX: -x }, { translateY: -(restY + (y - restY) * lift.get()) }],
+      opacity: shown ? 1 : 0,
+      transform: [
+        { translateX: shown ? boardX + inset + landCol.get() * pitch : 0 },
+        { translateY: shown ? boardY + inset + landRow.get() * pitch : 0 },
+      ],
     };
   });
 
-  const has = (row: number, col: number) => cells.some((c) => c.row === row && c.col === col);
-  /** Round only the outside corners, so the cells of a piece look like one block. */
-  const corners = (c: Cell, r: number) => {
-    const up = has(c.row - 1, c.col);
-    const down = has(c.row + 1, c.col);
-    const before = has(c.row, c.col - 1);
-    const after = has(c.row, c.col + 1);
+  const paths = useMemo(() => {
+    const r = Math.round(layout.cell * 0.18);
     return {
-      borderTopLeftRadius: up || before ? 0 : r,
-      borderTopRightRadius: up || after ? 0 : r,
-      borderBottomLeftRadius: down || before ? 0 : r,
-      borderBottomRightRadius: down || after ? 0 : r,
+      block: piecePath(cells, pitch, r, EDGE),
+      edge: piecePath(cells, pitch, r, EDGE, EDGE),
+      ghost: cellsPath(cells, pitch, layout.cell, 0),
     };
-  };
-  /** A small overlap hides the thin line between two cells of the same piece. */
-  const size = (c: Cell) => ({
-    width: pitch + (has(c.row, c.col + 1) ? 1 : 0),
-    height: pitch + (has(c.row + 1, c.col) ? 1 : 0),
-  });
-  const cornerRadius = Math.round(layout.cell * 0.18);
+  }, [cells, pitch, layout.cell]);
+
+  // The part of the scene with the brightest colours, a different part for each slot.
+  const sceneX = EDGE - ((boardSize - width) * slot) / 2;
+  const sceneY = EDGE - Math.min(boardSize * 0.3, boardSize - height);
+  const box = { width: width + EDGE * 2, height: height + EDGE * 2 };
 
   return (
     <>
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.piece, { width, height, opacity: usable ? 1 : 0.35 }, pieceStyle]}
-      >
-        <Animated.View style={[StyleSheet.absoluteFill, edgeStyle]}>
-          {cells.map((c) => (
-            <View
-              key={`${c.row}-${c.col}`}
-              style={[
-                styles.edge,
-                {
-                  left: c.col * pitch - EDGE,
-                  top: c.row * pitch - EDGE,
-                  width: pitch + EDGE * 2,
-                  height: pitch + EDGE * 2,
-                },
-                corners(c, cornerRadius + EDGE),
-              ]}
-            />
-          ))}
+      <Animated.View style={[styles.free, { width, height }, ghostStyle]}>
+        <Svg width={width} height={height}>
+          <Path d={paths.ghost} fill="#FFFFFF" fillOpacity={0.4} />
+        </Svg>
+      </Animated.View>
+      <Animated.View style={[styles.free, box, pieceStyle]}>
+        <Animated.View style={[styles.free, edgeStyle]}>
+          <Svg {...box}>
+            <Path d={paths.edge} fill={colors.text} />
+          </Svg>
         </Animated.View>
-        {cells.map((c) => (
-          <View
-            key={`${c.row}-${c.col}`}
-            style={[
-              styles.window,
-              { left: c.col * pitch, top: c.row * pitch },
-              size(c),
-              corners(c, cornerRadius),
-            ]}
-          >
-            <View style={{ position: 'absolute', left: -c.col * pitch, top: -c.row * pitch }}>
-              <Animated.Image
-                source={scene.board}
-                fadeDuration={0}
-                style={[{ width: boardSize, height: boardSize }, sceneStyle]}
-              />
-            </View>
-          </View>
-        ))}
+        <Svg {...box} style={[styles.free, !usable && styles.unusable]}>
+          <SceneWindow scene={scene} path={paths.block} size={boardSize} x={sceneX} y={sceneY} />
+        </Svg>
       </Animated.View>
       <GestureDetector gesture={pan}>
         <View
@@ -223,8 +190,7 @@ export const TrayPiece = memo(function TrayPiece(props: Props) {
 });
 
 const styles = StyleSheet.create({
-  piece: { position: 'absolute', left: 0, top: 0 },
-  edge: { position: 'absolute', backgroundColor: colors.text },
-  window: { position: 'absolute', overflow: 'hidden' },
-  touch: { position: 'absolute', zIndex: 20 },
+  free: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
+  unusable: { opacity: 0.35 },
+  touch: { position: 'absolute' },
 });

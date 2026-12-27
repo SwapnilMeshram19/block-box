@@ -1,0 +1,80 @@
+/** Turns cells into one SVG path. One path is much quicker to draw than one view for each cell. */
+import type { Cell } from './pieces';
+
+interface Corners {
+  tl: number;
+  tr: number;
+  br: number;
+  bl: number;
+}
+
+function rect(x: number, y: number, w: number, h: number, c: Corners): string {
+  const arc = (r: number, dx: number, dy: number) => (r ? `a${r} ${r} 0 0 1 ${dx} ${dy}` : '');
+  return [
+    `M${x + c.tl} ${y}`,
+    `H${x + w - c.tr}`,
+    arc(c.tr, c.tr, c.tr),
+    `V${y + h - c.br}`,
+    arc(c.br, -c.br, c.br),
+    `H${x + c.bl}`,
+    arc(c.bl, -c.bl, -c.bl),
+    `V${y + c.tl}`,
+    arc(c.tl, c.tl, -c.tl),
+    'Z',
+  ].join('');
+}
+
+/** Separate rounded squares, as on the board. `shrink` makes each one smaller on every side. */
+export function cellsPath(
+  cells: readonly Cell[],
+  pitch: number,
+  size: number,
+  inset: number,
+  shrink = 0,
+) {
+  const r = Math.max(0, size * 0.18 - shrink);
+  const s = size - shrink * 2;
+  return cells
+    .map((c) =>
+      rect(inset + c.col * pitch + shrink, inset + c.row * pitch + shrink, s, s, {
+        tl: r,
+        tr: r,
+        br: r,
+        bl: r,
+      }),
+    )
+    .join('');
+}
+
+/** One joined block, as in the hand. `grow` makes it bigger on every side, for the white edge. */
+export function piecePath(
+  cells: readonly Cell[],
+  pitch: number,
+  radius: number,
+  offset: number,
+  grow = 0,
+) {
+  const has = (row: number, col: number) => cells.some((c) => c.row === row && c.col === col);
+  const r = radius + grow;
+  return cells
+    .map(({ row, col }) => {
+      const up = has(row - 1, col);
+      const down = has(row + 1, col);
+      const before = has(row, col - 1);
+      const after = has(row, col + 1);
+      const s = pitch + grow * 2;
+      return rect(
+        offset + col * pitch - grow,
+        offset + row * pitch - grow,
+        s + (after ? 1 : 0),
+        s + (down ? 1 : 0),
+        {
+          tl: up || before ? 0 : r,
+          tr: up || after ? 0 : r,
+          br: down || after ? 0 : r,
+          bl: down || before ? 0 : r,
+        },
+      );
+    })
+    .join('');
+}

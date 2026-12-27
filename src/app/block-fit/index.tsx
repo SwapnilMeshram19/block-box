@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -10,6 +11,8 @@ import { Header, Screen } from '@/ui/Screen';
 import { Txt } from '@/ui/Txt';
 import { colors } from '@/ui/theme';
 
+/** True in Expo Go and in Block Box Dev, false in the store app. */
+const TEST_APP = Constants.expoConfig?.extra?.appVariant !== 'production';
 const COLUMNS = 5;
 const GAP = 10;
 
@@ -51,7 +54,7 @@ export default function BlockFitLevels() {
             const result = blockFit[level.id];
             const isCurrent = level.id === current;
             // Test builds open every level, so any of them can be tried straight away.
-            const locked = level.id > current && !result && !__DEV__;
+            const locked = level.id > current && !result && !TEST_APP;
             const lit = !!result || isCurrent;
             const x = (i % COLUMNS) * (tile + GAP);
             const y = Math.floor(i / COLUMNS) * (tile + GAP);
