@@ -1,9 +1,17 @@
 name: Android test app
 
 # Makes "Block Box Dev" as a real, full-speed app for your phone. It works offline and needs no
-# codespace. Run it by hand: Actions, Android test app, Run workflow. It is signed with a test key,
-# so it is only for testing and can't go on Google Play.
+# codespace. It runs after each change to the app on main, or by hand with Run workflow. It is signed
+# with a test key, so it is only for testing and can't go on Google Play.
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'app.config.ts'
+      - 'package-lock.json'
+      - '.github/workflows/android-test-app.yml'
   workflow_dispatch:
 
 concurrency:

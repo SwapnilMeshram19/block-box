@@ -30,8 +30,9 @@ On your own computer, install [Node.js 22](https://nodejs.org) and run `npm inst
 
 This is the best way to judge how smooth a game is. It works offline and needs no codespace.
 
-1. On GitHub, open **Actions → Android test app → Run workflow**.
-2. When it finishes, open the run and download **block-box-test-app**. Unzip it and install the APK.
+1. GitHub builds the app after each change. Open **Actions → Android test app** and choose the newest
+   run with a green tick.
+2. Download **block-box-test-app**. Unzip it and install the APK.
 
 Ads will need this test app too, because Expo Go cannot show them.
 
