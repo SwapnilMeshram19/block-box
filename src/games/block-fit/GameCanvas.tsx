@@ -304,8 +304,8 @@ function PieceNode({
   const width = cols * pitch;
   const height = rows * pitch;
   const restScale = Math.min(
-    0.64,
-    (layout.slotWidth - 16) / width,
+    0.72,
+    (layout.slotWidth - 12) / width,
     (layout.trayHeight - 8) / height,
   );
   const paths = useMemo(() => {
