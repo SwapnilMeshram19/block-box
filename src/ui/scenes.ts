@@ -16,15 +16,16 @@ export const MOUNTAIN_DAWN: Scene = {
   board: require('../../assets/scenes/mountain.png'),
   tall: require('../../assets/scenes/mountain-tall.png'),
   sky: [
-    { at: 0, color: '#4F74C4' },
-    { at: 0.35, color: '#93A9DC' },
-    { at: 0.6, color: '#F6BFA6' },
-    { at: 1, color: '#FFE2B8' },
+    { at: 0, color: '#3A4BB0' },
+    { at: 0.22, color: '#7A4DB8' },
+    { at: 0.42, color: '#D1568F' },
+    { at: 0.62, color: '#FA8664' },
+    { at: 1, color: '#FFC27A' },
   ],
-  sun: { x: 0.32, y: 0.38, r: 0.13, color: '#FFF6DC' },
+  sun: { x: 0.32, y: 0.38, r: 0.13, color: '#FFE3A3' },
   layers: [
     {
-      color: '#A99FCE',
+      color: '#C4508F',
       points: [
         [0, 0.62],
         [0.18, 0.42],
@@ -37,7 +38,7 @@ export const MOUNTAIN_DAWN: Scene = {
       ],
     },
     {
-      color: '#7078BD',
+      color: '#8A45B0',
       points: [
         [0, 0.74],
         [0.25, 0.56],
@@ -49,7 +50,7 @@ export const MOUNTAIN_DAWN: Scene = {
       ],
     },
     {
-      color: '#465099',
+      color: '#4B3FA6',
       points: [
         [0, 0.9],
         [0.2, 0.74],
