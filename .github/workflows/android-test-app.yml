@@ -1,12 +1,13 @@
-name: Android dev build
+name: Android test app
 
-# Makes "Block Box Dev" for your phone. Run it by hand: Actions, Android dev build, Run workflow.
-# A new build is needed only when a native library or app.config.ts changes.
+# Makes "Block Box Dev" as a real, full-speed app for your phone. It works offline and needs no
+# codespace. Run it by hand: Actions, Android test app, Run workflow. It is signed with a test key,
+# so it is only for testing and can't go on Google Play.
 on:
   workflow_dispatch:
 
 concurrency:
-  group: android-dev-build
+  group: android-test-app
   cancel-in-progress: true
 
 permissions:
@@ -35,9 +36,9 @@ jobs:
         run: npx expo prebuild --platform android --no-install --clean
       - name: Build the APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
       - uses: actions/upload-artifact@v4
         with:
-          name: block-box-dev
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: block-box-test-app
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14

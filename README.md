@@ -26,8 +26,14 @@ finish, so it does not use up your free hours.
 On your own computer, install [Node.js 22](https://nodejs.org) and run `npm install` first.
 `npm run start:lan` is faster there, if the phone is on the same Wi-Fi.
 
-Expo Go cannot show AdMob ads. When ads are added, run **Actions → Android dev build** on GitHub,
-install the APK it makes, and use `npm run start:dev-build`.
+### Install it as a real app
+
+This is the best way to judge how smooth a game is. It works offline and needs no codespace.
+
+1. On GitHub, open **Actions → Android test app → Run workflow**.
+2. When it finishes, open the run and download **block-box-test-app**. Unzip it and install the APK.
+
+Ads will need this test app too, because Expo Go cannot show them.
 
 ## Commands
 
@@ -50,4 +56,4 @@ install the APK it makes, and use `npm run start:dev-build`.
 | `src/progress.ts`     | Saved stars, best scores and settings            |
 | `scripts`             | Level maker and solver                           |
 
-In Expo Go and in a dev build every level is open. In the store app, a level opens when you win the one before it.
+In Expo Go and in the test app every level is open. In the store app, a level opens when you win the one before it.

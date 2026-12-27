@@ -78,3 +78,20 @@ export function piecePath(
     })
     .join('');
 }
+
+/** A star in the middle of each cell. */
+export function starsPath(cells: readonly Cell[], pitch: number, size: number, inset: number) {
+  const r = size * 0.29;
+  return cells
+    .map((c) => {
+      const cx = inset + c.col * pitch + size / 2;
+      const cy = inset + c.row * pitch + size / 2;
+      const points = Array.from({ length: 10 }, (_, i) => {
+        const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+        const length = i % 2 ? r * 0.5 : r;
+        return `${(cx + Math.cos(angle) * length).toFixed(2)} ${(cy + Math.sin(angle) * length).toFixed(2)}`;
+      });
+      return `M${points.join('L')}Z`;
+    })
+    .join('');
+}
