@@ -1,29 +1,39 @@
 import type { ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { setVibration, useProgress } from '@/progress';
-import { Button } from '@/ui/Button';
-import { Icon, Star } from '@/ui/Icon';
+import { Button, RoundButton } from '@/ui/Button';
+import { Ice, Lock, Star } from '@/ui/Icon';
+import { SceneArt } from '@/ui/SceneArt';
 import type { Scene } from '@/ui/scenes';
 import { Txt } from '@/ui/Txt';
+import { VibrationSwitch } from '@/ui/VibrationSwitch';
 import { colors, radius } from '@/ui/theme';
-import type { GameState } from './game';
+import type { GameState, Level } from './game';
 
 interface DialogProps {
   scene: Scene;
   shade: number;
   above?: ReactNode;
+  onClose?: () => void;
   children: ReactNode;
 }
 
-function Dialog({ scene, shade, above, children }: DialogProps) {
+function Dialog({ scene, shade, above, onClose, children }: DialogProps) {
+  const { width, height } = useWindowDimensions();
   return (
     <Animated.View entering={FadeIn.duration(220)} accessibilityViewIsModal style={styles.cover}>
-      <Image source={scene.tall} resizeMode="cover" fadeDuration={0} style={styles.scene} />
+      <SceneArt scene={scene} width={width} height={height} style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0C0E22', opacity: shade }]} />
       {above}
-      <View style={styles.panel}>{children}</View>
+      <View style={styles.panel}>
+        {children}
+        {onClose && (
+          <View style={styles.close}>
+            <RoundButton icon="close" label="Close" onPress={onClose} />
+          </View>
+        )}
+      </View>
     </Animated.View>
   );
 }
@@ -33,6 +43,130 @@ const Title = ({ children }: { children: string }) => (
     {children}
   </Txt>
 );
+
+/** One tile for each thing to collect. */
+function Goals({ stars, ice }: { stars: string | false; ice: string | false }) {
+  return (
+    <View style={styles.goals}>
+      {stars && (
+        <View style={styles.goal}>
+          <Star size={36} />
+          <Txt size={17}>{stars}</Txt>
+        </View>
+      )}
+      {ice && (
+        <View style={styles.goal}>
+          <Ice size={36} />
+          <Txt size={17}>{ice}</Txt>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** What is new, on the first level that has it. */
+const NEWS: Record<number, { icon: ReactNode; text: string }> = {
+  11: {
+    icon: <Ice size={32} />,
+    text: 'New: ice. Clear its line once to break the ice, and again to clear the block.',
+  },
+  31: {
+    icon: <Lock size={32} />,
+    text: 'New: locked blocks. They never clear, but they help to fill a line.',
+  },
+  35: {
+    icon: null,
+    text: 'New: boards with missing corners. Their short lines are quicker to fill.',
+  },
+};
+
+interface GoalProps {
+  scene: Scene;
+  level: Level;
+  state: GameState;
+  onPlay: () => void;
+  onClose: () => void;
+}
+
+export function GoalDialog({ scene, level, state, onPlay, onClose }: GoalProps) {
+  const { starsTotal, iceTotal } = state;
+  const news = NEWS[level.id];
+  return (
+    <Dialog scene={scene} shade={0.5} onClose={onClose}>
+      <Title>{`Level ${level.id}`}</Title>
+      <Txt size={18} style={[styles.centre, styles.gapTop]}>
+        Your goal
+      </Txt>
+      <Goals
+        stars={starsTotal > 0 && `Collect ${starsTotal} stars`}
+        ice={iceTotal > 0 && `Break ${iceTotal} ice`}
+      />
+      <Txt size={17} style={[styles.centre, styles.news]}>
+        {`You have ${level.pieces.length} moves`}
+      </Txt>
+      {news && (
+        <View style={styles.newsRow}>
+          {news.icon}
+          <Txt size={16} weight="regular" style={styles.newsText}>
+            {news.text}
+          </Txt>
+        </View>
+      )}
+      <View style={styles.buttons}>
+        <Button label="Play" icon="play" onPress={onPlay} />
+      </View>
+    </Dialog>
+  );
+}
+
+interface EndlessProps {
+  scene: Scene;
+  state: GameState;
+  best: number;
+  isNewBest: boolean;
+  onAgain: () => void;
+  onLevels: () => void;
+}
+
+export function EndlessDialog({ scene, state, best, isNewBest, onAgain, onLevels }: EndlessProps) {
+  return (
+    <Dialog scene={scene} shade={0.3}>
+      <Title>{isNewBest ? 'New best score' : 'Out of space'}</Title>
+      <Txt size={18} style={[styles.centre, styles.gapTop]}>
+        Score
+      </Txt>
+      <Txt size={54} weight="semibold" style={styles.centre}>
+        {state.score.toLocaleString('en')}
+      </Txt>
+      <Facts
+        facts={[
+          [best.toLocaleString('en'), 'Best'],
+          [String(state.movesUsed), 'Moves'],
+          [`x${state.bestCombo}`, 'Best combo'],
+        ]}
+      />
+      <View style={styles.buttons}>
+        <Button label="Play again" icon="restart" onPress={onAgain} />
+        <Button label="Levels" icon="levels" kind="quiet" small onPress={onLevels} />
+      </View>
+    </Dialog>
+  );
+}
+
+function Facts({ facts }: { facts: [value: string, label: string][] }) {
+  return (
+    <View style={styles.facts}>
+      {facts.map(([value, label]) => (
+        <View key={label} style={styles.fact}>
+          <Txt size={22}>{value}</Txt>
+          <Txt size={15} color={colors.textSoft}>
+            {label}
+          </Txt>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 interface WinProps {
   scene: Scene;
@@ -45,11 +179,6 @@ interface WinProps {
 }
 
 export function WinDialog({ scene, state, stars, best, onNext, onAgain, onLevels }: WinProps) {
-  const facts = [
-    [best.toLocaleString('en'), 'Best'],
-    [String(state.movesUsed), 'Moves'],
-    [`x${state.bestCombo}`, 'Best combo'],
-  ] as const;
   return (
     <Dialog
       scene={scene}
@@ -71,16 +200,13 @@ export function WinDialog({ scene, state, stars, best, onNext, onAgain, onLevels
       <Txt size={54} weight="semibold" style={styles.centre}>
         {state.score.toLocaleString('en')}
       </Txt>
-      <View style={styles.facts}>
-        {facts.map(([value, label]) => (
-          <View key={label} style={styles.fact}>
-            <Txt size={22}>{value}</Txt>
-            <Txt size={15} color={colors.textSoft}>
-              {label}
-            </Txt>
-          </View>
-        ))}
-      </View>
+      <Facts
+        facts={[
+          [best.toLocaleString('en'), 'Best'],
+          [String(state.movesUsed), 'Moves'],
+          [`x${state.bestCombo}`, 'Best combo'],
+        ]}
+      />
       <View style={styles.buttons}>
         <Button label="Play again" icon="restart" kind="quiet" onPress={onAgain} />
         {onNext ? (
@@ -101,18 +227,22 @@ interface FailProps {
 }
 
 export function FailDialog({ scene, state, onAgain, onLevels }: FailProps) {
-  const { starsLeft, starsTotal, status } = state;
+  const { starsLeft, iceLeft, status } = state;
+  const toGo = [
+    starsLeft > 0 && `${starsLeft} ${starsLeft === 1 ? 'star' : 'stars'}`,
+    iceLeft > 0 && `${iceLeft} ice`,
+  ].filter(Boolean);
   const why = status === 'noSpace' ? 'No room left' : 'No pieces left';
   return (
     <Dialog scene={scene} shade={0.5}>
       <Title>{status === 'noSpace' ? 'Out of space' : 'Out of moves'}</Title>
       <Txt size={17} style={[styles.centre, styles.gapTop]}>
-        {`${why}, ${starsLeft} ${starsLeft === 1 ? 'star' : 'stars'} to go`}
+        {`${why}, ${toGo.join(' and ')} to go`}
       </Txt>
-      <View style={styles.goal}>
-        <Star size={36} />
-        <Txt size={18}>{`${starsTotal - starsLeft} of ${starsTotal}`}</Txt>
-      </View>
+      <Goals
+        stars={state.starsTotal > 0 && `${state.starsTotal - starsLeft} of ${state.starsTotal}`}
+        ice={state.iceTotal > 0 && `${state.iceTotal - iceLeft} of ${state.iceTotal}`}
+      />
       <View style={styles.buttons}>
         <Button label="Try again" icon="restart" onPress={onAgain} />
         <Button label="Levels" icon="levels" kind="quiet" small onPress={onLevels} />
@@ -129,27 +259,10 @@ interface PauseProps {
 }
 
 export function PauseDialog({ scene, onResume, onRestart, onLevels }: PauseProps) {
-  const { vibration } = useProgress();
   return (
     <Dialog scene={scene} shade={0.5}>
       <Title>Paused</Title>
-      <Pressable
-        accessibilityRole="switch"
-        accessibilityState={{ checked: vibration }}
-        accessibilityLabel="Vibration"
-        onPress={() => setVibration(!vibration)}
-        style={styles.setting}
-      >
-        <Icon name="vibrate" />
-        <Txt size={20} style={styles.settingName}>
-          Vibration
-        </Txt>
-        <View
-          style={[styles.switch, { backgroundColor: vibration ? colors.switchOn : colors.starOff }]}
-        >
-          <View style={[styles.knob, { alignSelf: vibration ? 'flex-end' : 'flex-start' }]} />
-        </View>
-      </Pressable>
+      <VibrationSwitch />
       <View style={styles.buttons}>
         <Button label="Resume" icon="play" onPress={onResume} />
         <View style={styles.pair}>
@@ -183,7 +296,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  scene: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  close: { position: 'absolute', top: -14, right: -10 },
   panel: {
     width: '100%',
     maxWidth: 400,
@@ -198,21 +311,20 @@ const styles = StyleSheet.create({
   bigStar: { marginBottom: 14 },
   facts: { flexDirection: 'row', marginTop: 18 },
   fact: { flex: 1, alignItems: 'center', gap: 2 },
+  goals: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 20 },
   goal: {
-    alignSelf: 'center',
-    minWidth: 150,
+    flex: 1,
+    maxWidth: 170,
     alignItems: 'center',
     gap: 6,
-    marginTop: 22,
     padding: 14,
     borderRadius: radius,
     backgroundColor: colors.control,
   },
+  news: { marginTop: 16 },
+  newsRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18 },
+  newsText: { flex: 1, lineHeight: 22 },
   buttons: { marginTop: 28, gap: 12 },
   pair: { flexDirection: 'row', gap: 12 },
   half: { flex: 1, paddingHorizontal: 8 },
-  setting: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 22, minHeight: 52 },
-  settingName: { flex: 1 },
-  switch: { width: 64, height: 36, borderRadius: 18, padding: 3 },
-  knob: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.text },
 });

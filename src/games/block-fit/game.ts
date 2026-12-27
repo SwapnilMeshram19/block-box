@@ -4,18 +4,22 @@
  *
  * The player gets three pieces at a time from a fixed list. A full row or column clears. A star is
  * collected when its line clears. Every try of a level gives the same pieces.
+ *
+ * Ice needs two clears: the first one breaks the ice, and leaves a normal block. A locked block
+ * never clears, but it counts as filled in its line. Some boards have holes, so their lines are
+ * shorter. A level is won when all stars are collected and all ice is broken.
  */
 import { PIECES, type Cell, type PieceId } from './pieces';
 
 export const SIZE = 8;
 export const TRAY_SIZE = 3;
 
-export type CellState = 'empty' | 'block' | 'star';
+export type CellState = 'empty' | 'block' | 'star' | 'ice' | 'locked' | 'hole';
 export type Board = readonly CellState[];
 
 export interface Level {
   id: number;
-  /** 8 lines of 8: '.' empty, '#' block, '*' block with a star. */
+  /** 8 lines of 8, with the characters in CELLS. */
   board: readonly string[];
   /** Every piece the player gets, in order. Its length is the number of moves. */
   pieces: readonly PieceId[];
@@ -27,7 +31,8 @@ export interface Level {
 export type Status = 'playing' | 'won' | 'noSpace' | 'noMoves';
 
 export interface GameState {
-  level: Level;
+  /** Null in endless mode, which has no goals and no move limit. */
+  level: Level | null;
   board: Board;
   tray: readonly (PieceId | null)[];
   /** Index in level.pieces of the next piece that has not reached the tray. */
@@ -35,6 +40,8 @@ export interface GameState {
   movesUsed: number;
   starsTotal: number;
   starsLeft: number;
+  iceTotal: number;
+  iceLeft: number;
   score: number;
   /** Moves in a row that cleared a line. */
   combo: number;
@@ -50,19 +57,27 @@ export interface Move {
 
 export const indexOf = (row: number, col: number) => row * SIZE + col;
 
+const CELLS: Record<string, CellState> = {
+  '.': 'empty',
+  '#': 'block',
+  '*': 'star',
+  '~': 'ice',
+  '@': 'locked',
+  _: 'hole',
+};
+
 export function parseBoard(lines: readonly string[]): Board {
   if (lines.length !== SIZE || lines.some((l) => l.length !== SIZE)) {
     throw new Error('A board needs 8 lines of 8 cells.');
   }
   return [...lines.join('')].map((ch) => {
-    if (ch === '.') return 'empty';
-    if (ch === '#') return 'block';
-    if (ch === '*') return 'star';
-    throw new Error(`Unknown board cell "${ch}".`);
+    const cell = CELLS[ch];
+    if (!cell) throw new Error(`Unknown board cell "${ch}".`);
+    return cell;
   });
 }
 
-const countStars = (board: Board) => board.filter((c) => c === 'star').length;
+const count = (board: Board, kind: CellState) => board.filter((c) => c === kind).length;
 
 export function canPlace(board: Board, piece: PieceId, row: number, col: number): boolean {
   const p = PIECES[piece];
@@ -82,11 +97,19 @@ export interface Lines {
   cols: number[];
 }
 
-function fullLines(board: Board): Lines {
+/** Full lines that the new piece is part of. A line of only holes and locks is always full. */
+function fullLines(board: Board, piece: PieceId, row: number, col: number): Lines {
   const all = Array.from({ length: SIZE }, (_, i) => i);
+  const { cells } = PIECES[piece];
   return {
-    rows: all.filter((r) => all.every((c) => board[indexOf(r, c)] !== 'empty')),
-    cols: all.filter((c) => all.every((r) => board[indexOf(r, c)] !== 'empty')),
+    rows: all.filter(
+      (r) =>
+        cells.some((c) => row + c.row === r) && all.every((c) => board[indexOf(r, c)] !== 'empty'),
+    ),
+    cols: all.filter(
+      (c) =>
+        cells.some((p) => col + p.col === c) && all.every((r) => board[indexOf(r, c)] !== 'empty'),
+    ),
   };
 }
 
@@ -99,7 +122,7 @@ function withPiece(board: Board, piece: PieceId, row: number, col: number): Cell
 /** Lines that would clear if the piece were dropped here. Used to light them up while dragging. */
 export function linesFrom(board: Board, piece: PieceId, row: number, col: number): Lines {
   if (!canPlace(board, piece, row, col)) return { rows: [], cols: [] };
-  return fullLines(withPiece(board, piece, row, col));
+  return fullLines(withPiece(board, piece, row, col), piece, row, col);
 }
 
 export function lineCells({ rows, cols }: Lines): Cell[] {
@@ -114,7 +137,8 @@ export function lineCells({ rows, cols }: Lines): Cell[] {
 
 export function startLevel(level: Level): GameState {
   const board = parseBoard(level.board);
-  const stars = countStars(board);
+  const stars = count(board, 'star');
+  const ice = count(board, 'ice');
   return {
     level,
     board,
@@ -123,6 +147,8 @@ export function startLevel(level: Level): GameState {
     movesUsed: 0,
     starsTotal: stars,
     starsLeft: stars,
+    iceTotal: ice,
+    iceLeft: ice,
     score: 0,
     combo: 0,
     bestCombo: 0,
@@ -132,40 +158,82 @@ export function startLevel(level: Level): GameState {
 
 export interface MoveResult {
   state: GameState;
-  /** Cells that were cleared by this move, for the animation. */
+  /** Cells that this move emptied, and cells where it broke the ice. For the animation. */
   cleared: Cell[];
+  broken: Cell[];
 }
 
-/** Plays one move. Returns null if the move is not allowed. */
-export function play(state: GameState, move: Move): MoveResult | null {
+/** Deals the next three pieces of an endless game. */
+export type Deal = (board: Board) => PieceId[];
+
+export function startEndless(deal: Deal): GameState {
+  const board: Board = Array<CellState>(SIZE * SIZE).fill('empty');
+  return {
+    level: null,
+    board,
+    tray: deal(board),
+    next: TRAY_SIZE,
+    movesUsed: 0,
+    starsTotal: 0,
+    starsLeft: 0,
+    iceTotal: 0,
+    iceLeft: 0,
+    score: 0,
+    combo: 0,
+    bestCombo: 0,
+    status: 'playing',
+  };
+}
+
+/** Plays one move. Returns null if the move is not allowed. An endless game needs `deal`. */
+export function play(state: GameState, move: Move, deal?: Deal): MoveResult | null {
   const piece = state.tray[move.slot];
   if (state.status !== 'playing' || !piece) return null;
   if (!canPlace(state.board, piece, move.row, move.col)) return null;
 
   const board = withPiece(state.board, piece, move.row, move.col);
-  const lines = fullLines(board);
-  const cleared = lineCells(lines);
-  for (const c of cleared) board[indexOf(c.row, c.col)] = 'empty';
+  const lines = fullLines(board, piece, move.row, move.col);
+  const cleared: Cell[] = [];
+  const broken: Cell[] = [];
+  for (const c of lineCells(lines)) {
+    const at = indexOf(c.row, c.col);
+    const kind = board[at];
+    if (kind === 'ice') {
+      board[at] = 'block';
+      broken.push(c);
+    } else if (kind === 'block' || kind === 'star') {
+      board[at] = 'empty';
+      cleared.push(c);
+    }
+  }
 
   let tray = state.tray.map((p, i) => (i === move.slot ? null : p));
   let next = state.next;
   if (tray.every((p) => p === null)) {
-    tray = Array.from({ length: TRAY_SIZE }, (_, i) => state.level.pieces[next + i] ?? null);
-    next = Math.min(next + TRAY_SIZE, state.level.pieces.length);
+    const { level } = state;
+    if (level) {
+      tray = Array.from({ length: TRAY_SIZE }, (_, i) => level.pieces[next + i] ?? null);
+      next = Math.min(next + TRAY_SIZE, level.pieces.length);
+    } else if (deal) {
+      tray = deal(board);
+      next += TRAY_SIZE;
+    }
   }
 
   const lineCount = lines.rows.length + lines.cols.length;
   const combo = lineCount > 0 ? state.combo + 1 : 0;
-  const starsLeft = countStars(board);
+  const starsLeft = count(board, 'star');
+  const iceLeft = count(board, 'ice');
   const left = tray.filter((p) => p !== null);
 
   let status: Status = 'playing';
-  if (starsLeft === 0) status = 'won';
+  if (state.level && starsLeft === 0 && iceLeft === 0) status = 'won';
   else if (left.length === 0) status = 'noMoves';
   else if (!left.some((p) => fitsAnywhere(board, p))) status = 'noSpace';
 
   return {
     cleared,
+    broken,
     state: {
       ...state,
       board,
@@ -173,6 +241,7 @@ export function play(state: GameState, move: Move): MoveResult | null {
       next,
       movesUsed: state.movesUsed + 1,
       starsLeft,
+      iceLeft,
       score:
         state.score +
         PIECES[piece].cells.length * 10 +
@@ -184,7 +253,9 @@ export function play(state: GameState, move: Move): MoveResult | null {
   };
 }
 
-export const movesLeft = (state: GameState) => state.level.pieces.length - state.movesUsed;
+/** Null in endless mode. */
+export const movesLeft = (state: GameState) =>
+  state.level ? state.level.pieces.length - state.movesUsed : null;
 
 /** One to three stars for a win, by how few moves it took. */
 export function rating(level: Level, movesUsed: number): 1 | 2 | 3 {

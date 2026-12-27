@@ -39,11 +39,17 @@ export function snap(
   return best;
 }
 
-/** Rows and columns that would be full with the piece at this place. */
+/** Rows and columns that the piece would fill at this place. */
 export function linesAt(filled: number[], cells: readonly Cell[], row: number, col: number) {
   'worklet';
   const next = filled.slice();
-  for (const c of cells) next[(row + c.row) * SIZE + col + c.col] = 1;
+  let inRows = 0;
+  let inCols = 0;
+  for (const c of cells) {
+    next[(row + c.row) * SIZE + col + c.col] = 1;
+    inRows |= 1 << (row + c.row);
+    inCols |= 1 << (col + c.col);
+  }
   let rows = 0;
   let cols = 0;
   for (let i = 0; i < SIZE; i++) {
@@ -56,5 +62,5 @@ export function linesAt(filled: number[], cells: readonly Cell[], row: number, c
     if (rowFull) rows |= 1 << i;
     if (colFull) cols |= 1 << i;
   }
-  return { rows, cols };
+  return { rows: rows & inRows, cols: cols & inCols };
 }

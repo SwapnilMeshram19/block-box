@@ -21,20 +21,37 @@ export function Screen({ children }: { children: ReactNode }) {
 
 interface HeaderProps {
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  /** Shows the score in large numbers instead, with the title above it. */
+  score?: number;
   left?: ReactNode;
   right?: ReactNode;
 }
 
-export function Header({ title, subtitle, left, right }: HeaderProps) {
+export function Header({ title, subtitle, score, left, right }: HeaderProps) {
   return (
     <View style={styles.header}>
       <View style={styles.side}>{left}</View>
       <View style={styles.middle}>
-        <Txt size={22} weight="semibold" accessibilityRole="header">
+        <Txt
+          size={score === undefined ? 22 : 15}
+          weight="semibold"
+          color={score === undefined ? colors.text : colors.textSoft}
+          accessibilityRole="header"
+        >
           {title}
         </Txt>
-        <Txt size={14}>{subtitle}</Txt>
+        {score !== undefined && (
+          <Txt
+            size={32}
+            weight="semibold"
+            style={styles.score}
+            accessibilityLabel={`Score ${score}`}
+          >
+            {score.toLocaleString('en')}
+          </Txt>
+        )}
+        {subtitle && <Txt size={14}>{subtitle}</Txt>}
       </View>
       <View style={styles.side}>{right}</View>
     </View>
@@ -50,5 +67,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   side: { width: 48, height: 48 },
+  score: { lineHeight: 36, fontVariant: ['tabular-nums'] },
   middle: { flex: 1, alignItems: 'center' },
 });

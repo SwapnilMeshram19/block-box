@@ -53,6 +53,9 @@ interface Node {
   hi: number;
   slo: number;
   shi: number;
+  /** Ice that is not broken yet. Ice also counts as filled in lo and hi. */
+  ilo: number;
+  ihi: number;
   used: number;
   at: number;
   parent: Node | null;
@@ -60,7 +63,13 @@ interface Node {
   cost: number;
 }
 
-/** Lower is better: few empties left in each star's nearest line, then an open board. */
+/** Locked blocks and holes: always filled, never cleared. */
+interface Fixed {
+  lo: number;
+  hi: number;
+}
+
+/** Lower is better: few empties left in each goal's nearest line, then an open board. */
 function cost(lo: number, hi: number, slo: number, shi: number) {
   let c = 0;
   let stars = 0;
@@ -92,6 +101,8 @@ function root(level: Level): Node {
     hi = 0,
     slo = 0,
     shi = 0;
+  let ilo = 0,
+    ihi = 0;
   parseBoard(level.board).forEach((c, i) => {
     const [l, h] = bit(i);
     if (c !== 'empty') {
@@ -102,11 +113,26 @@ function root(level: Level): Node {
       slo |= l;
       shi |= h;
     }
+    if (c === 'ice') {
+      ilo |= l;
+      ihi |= h;
+    }
   });
-  return { lo, hi, slo, shi, used: 0, at: 0, parent: null, move: null, cost: 0 };
+  return { lo, hi, slo, shi, ilo, ihi, used: 0, at: 0, parent: null, move: null, cost: 0 };
 }
 
-function* children(n: Node, pieces: readonly PieceId[]): Generator<Node> {
+function fixedCells(level: Level): Fixed {
+  const fixed = { lo: 0, hi: 0 };
+  parseBoard(level.board).forEach((c, i) => {
+    if (c !== 'locked' && c !== 'hole') return;
+    const [l, h] = bit(i);
+    fixed.lo |= l;
+    fixed.hi |= h;
+  });
+  return fixed;
+}
+
+function* children(n: Node, pieces: readonly PieceId[], fixed: Fixed): Generator<Node> {
   const seen = new Set<PieceId>();
   for (let slot = 0; slot < 3; slot++) {
     const id = pieces[n.at + slot];
@@ -119,12 +145,12 @@ function* children(n: Node, pieces: readonly PieceId[]): Generator<Node> {
         cl = 0,
         ch = 0;
       for (const [l, h] of LINES)
-        if ((lo & l) === l && (hi & h) === h) {
+        if ((lo & l) === l && (hi & h) === h && (s.lo & l || s.hi & h)) {
           cl |= l;
           ch |= h;
         }
-      lo &= ~cl;
-      hi &= ~ch;
+      lo &= ~(cl & ~fixed.lo & ~n.ilo);
+      hi &= ~(ch & ~fixed.hi & ~n.ihi);
       let used = n.used | (1 << slot),
         at = n.at;
       const inTray = Math.min(3, pieces.length - at);
@@ -133,35 +159,42 @@ function* children(n: Node, pieces: readonly PieceId[]): Generator<Node> {
         at += 3;
       }
       const slo = n.slo & ~cl,
-        shi = n.shi & ~ch;
+        shi = n.shi & ~ch,
+        ilo = n.ilo & ~cl,
+        ihi = n.ihi & ~ch;
       yield {
         lo,
         hi,
         slo,
         shi,
+        ilo,
+        ihi,
         used,
         at,
         parent: n,
         move: { slot, row: s.row, col: s.col },
-        cost: cost(lo, hi, slo, shi),
+        cost: cost(lo, hi, slo | ilo, shi | ihi),
       };
     }
   }
 }
 
+const won = (n: Node) => !n.slo && !n.shi && !n.ilo && !n.ihi;
+
 /** Shortest win the search finds, or null. A wider beam looks at more boards. */
 export function solve(level: Level, beam = 1500): Move[] | null {
+  const fixed = fixedCells(level);
   let layer = [root(level)];
   for (let depth = 0; depth < level.pieces.length; depth++) {
     const next = new Map<string, Node>();
     for (const n of layer)
-      for (const k of children(n, level.pieces)) {
-        if (!k.slo && !k.shi) {
+      for (const k of children(n, level.pieces, fixed)) {
+        if (won(k)) {
           const moves: Move[] = [];
           for (let m: Node | null = k; m?.move; m = m.parent) moves.unshift(m.move);
           return moves;
         }
-        next.set(`${k.lo},${k.hi},${k.slo},${k.shi},${k.used}`, k);
+        next.set(`${k.lo},${k.hi},${k.slo},${k.shi},${k.ilo},${k.ihi},${k.used}`, k);
       }
     layer = [...next.values()].sort((a, b) => a.cost - b.cost).slice(0, beam);
   }
@@ -170,6 +203,7 @@ export function solve(level: Level, beam = 1500): Move[] | null {
 
 /** Share of games won by a make-believe casual player: looks one move ahead and makes mistakes. */
 export function casualWinRate(level: Level, random: () => number, games = 100, noise = 5): number {
+  const fixed = fixedCells(level);
   let wins = 0;
   for (let g = 0; g < games; g++) {
     let n: Node | null = root(level);
@@ -177,14 +211,14 @@ export function casualWinRate(level: Level, random: () => number, games = 100, n
       let best: Node | null = null,
         bestCost = Infinity;
       if (n.at < level.pieces.length)
-        for (const k of children(n, level.pieces)) {
+        for (const k of children(n, level.pieces, fixed)) {
           const c = k.cost + noise * random();
           if (c < bestCost) {
             best = k;
             bestCost = c;
           }
         }
-      if (best && !best.slo && !best.shi) {
+      if (best && won(best)) {
         wins++;
         break;
       }

@@ -1,17 +1,35 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
-import { getProgress, saveBlockFitWin } from '@/progress';
+import {
+  dropEndlessGame,
+  getProgress,
+  saveBlockFitWin,
+  saveEndless,
+  useProgress,
+} from '@/progress';
 import { RoundButton } from '@/ui/Button';
 import { haptics } from '@/ui/haptics';
-import { Icon, Star } from '@/ui/Icon';
-import { MOUNTAIN_DAWN } from '@/ui/scenes';
+import { Ice, Icon, Star } from '@/ui/Icon';
+import { sceneForLevel } from '@/ui/scenes';
 import { Header, Screen } from '@/ui/Screen';
 import { Txt } from '@/ui/Txt';
+import { colors } from '@/ui/theme';
 import { motionFor, resetMotion, useDragState } from './drag';
-import { FailDialog, PauseDialog, WinDialog } from './dialogs';
-import { fitsAnywhere, indexOf, movesLeft, play, rating, startLevel, type Level } from './game';
+import { ComboText } from './ComboText';
+import { EndlessDialog, FailDialog, GoalDialog, PauseDialog, WinDialog } from './dialogs';
+import { dealPieces } from './endless';
+import {
+  fitsAnywhere,
+  indexOf,
+  movesLeft,
+  play,
+  rating,
+  startEndless,
+  startLevel,
+  type Level,
+} from './game';
 import { GameCanvas, type MoveEffect } from './GameCanvas';
 import { makeLayout, type Layout } from './layout';
 import { PIECES } from './pieces';
@@ -28,16 +46,24 @@ const HINTS: Record<number, string> = {
 const END_DELAY = 650;
 
 interface Props {
-  level: Level;
+  /** Null for endless mode. */
+  level: Level | null;
+  /** Show the goal first. Not needed when the same level starts again. */
+  intro: boolean;
   onNext: (() => void) | null;
   onLevels: () => void;
   onRestart: () => void;
 }
 
 /** One try of one level. The parent gives it a new key to start again. */
-export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
-  const scene = MOUNTAIN_DAWN;
-  const [state, setState] = useState(() => startLevel(level));
+export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Props) {
+  const scene = sceneForLevel(level?.id ?? 1);
+  const { endlessBest } = useProgress();
+  const [state, setState] = useState(() =>
+    level ? startLevel(level) : (getProgress().endlessGame ?? startEndless(dealPieces)),
+  );
+  const [oldBest] = useState(endlessBest);
+  const [showGoal, setShowGoal] = useState(intro && level !== null);
   const [effect, setEffect] = useState<MoveEffect | null>(null);
   const [paused, setPaused] = useState(false);
   const [showEnd, setShowEnd] = useState(false);
@@ -52,7 +78,7 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
   const onDrop = useCallback(
     (slot: number, row: number, col: number) => {
       const before = latest.current;
-      const result = play(before, { slot, row, col });
+      const result = play(before, { slot, row, col }, dealPieces);
       if (!result) return;
 
       const piece = before.tray[slot]!;
@@ -63,11 +89,13 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
         id: result.state.movesUsed,
         placed: PIECES[piece].cells.map((c) => ({ row: row + c.row, col: col + c.col })),
         cleared: result.cleared,
+        broken: result.broken,
         clearedStars: result.cleared.filter((c) => before.board[indexOf(c.row, c.col)] === 'star'),
       });
       if (result.cleared.length > 0) haptics.clear();
       else haptics.drop();
-      if (result.state.status === 'won') {
+      if (!level) saveEndless(result.state);
+      else if (result.state.status === 'won') {
         const { score, movesUsed } = result.state;
         saveBlockFitWin(level.id, { stars: rating(level, movesUsed), score });
       }
@@ -88,12 +116,12 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (showEnd) return false;
+        if (showEnd || showGoal) return false;
         setPaused((p) => !p);
         return true;
       });
       return () => sub.remove();
-    }, [showEnd]),
+    }, [showEnd, showGoal]),
   );
 
   const usable = useMemo(
@@ -110,31 +138,50 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
   }, [batch, drag, state.tray]);
 
   const left = movesLeft(state);
-  const hint = HINTS[level.id];
+  const hint = level && HINTS[level.id];
+  const restart = () => {
+    if (!level) dropEndlessGame();
+    onRestart();
+  };
 
   return (
     <View style={styles.fill}>
       <Screen>
         <Header
-          title={`Level ${level.id}`}
-          subtitle="Block fit"
+          title={level ? `Level ${level.id}` : 'Endless'}
+          score={state.score}
           left={<RoundButton icon="back" label="Back to levels" onPress={onLevels} />}
           right={<RoundButton icon="pause" label="Pause" onPress={() => setPaused(true)} />}
         />
         <View style={styles.goals}>
-          <View style={styles.goal}>
-            <Star size={36} />
-            <Txt
-              size={30}
-              weight="semibold"
-            >{`${state.starsTotal - state.starsLeft}/${state.starsTotal}`}</Txt>
-          </View>
-          <View style={styles.goal}>
-            <Icon name="moves" size={34} />
-            <Txt size={30} weight="semibold" accessibilityLabel={`${left} moves left`}>
-              {left}
-            </Txt>
-          </View>
+          {state.starsTotal > 0 && (
+            <Goal
+              icon={<Star size={34} />}
+              label={`${state.starsLeft} stars to collect`}
+              text={`${state.starsTotal - state.starsLeft}/${state.starsTotal}`}
+            />
+          )}
+          {state.iceTotal > 0 && (
+            <Goal
+              icon={<Ice size={30} />}
+              label={`${state.iceLeft} ice to break`}
+              text={`${state.iceTotal - state.iceLeft}/${state.iceTotal}`}
+            />
+          )}
+          {left !== null && (
+            <Goal
+              icon={<Icon name="moves" size={32} />}
+              label={`${left} moves left`}
+              text={String(left)}
+            />
+          )}
+          {!level && (
+            <Goal
+              icon={<Icon name="best" size={30} color={colors.gold} />}
+              label={`Best score ${endlessBest}`}
+              text={endlessBest.toLocaleString('en')}
+            />
+          )}
         </View>
         <View
           style={styles.fill}
@@ -167,6 +214,7 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
                 drag={drag}
                 effect={effect}
               />
+              <ComboText layout={area.layout} state={state} />
               {hint && (
                 <Txt
                   size={16}
@@ -203,7 +251,7 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
           )}
         </View>
       </Screen>
-      {showEnd && state.status === 'won' && (
+      {showEnd && level && state.status === 'won' && (
         <WinDialog
           scene={scene}
           state={state}
@@ -214,17 +262,47 @@ export function BlockFitGame({ level, onNext, onLevels, onRestart }: Props) {
           onLevels={onLevels}
         />
       )}
-      {showEnd && state.status !== 'won' && (
+      {showEnd && level && state.status !== 'won' && (
         <FailDialog scene={scene} state={state} onAgain={onRestart} onLevels={onLevels} />
+      )}
+      {showEnd && !level && (
+        <EndlessDialog
+          scene={scene}
+          state={state}
+          best={endlessBest}
+          isNewBest={state.score > oldBest}
+          onAgain={restart}
+          onLevels={onLevels}
+        />
+      )}
+      {showGoal && level && (
+        <GoalDialog
+          scene={scene}
+          level={level}
+          state={state}
+          onPlay={() => setShowGoal(false)}
+          onClose={onLevels}
+        />
       )}
       {paused && !showEnd && (
         <PauseDialog
           scene={scene}
           onResume={() => setPaused(false)}
-          onRestart={onRestart}
+          onRestart={restart}
           onLevels={onLevels}
         />
       )}
+    </View>
+  );
+}
+
+function Goal({ icon, label, text }: { icon: ReactNode; label: string; text: string }) {
+  return (
+    <View style={styles.goal} accessible accessibilityLabel={label}>
+      {icon}
+      <Txt size={26} weight="semibold">
+        {text}
+      </Txt>
     </View>
   );
 }
@@ -234,7 +312,8 @@ const styles = StyleSheet.create({
   goals: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 56,
+    gap: 32,
+    minHeight: 50,
     paddingTop: 4,
     paddingBottom: 14,
   },

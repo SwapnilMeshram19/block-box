@@ -95,3 +95,36 @@ export function starsPath(cells: readonly Cell[], pitch: number, size: number, i
     })
     .join('');
 }
+
+/** Two short lines on each ice cell. */
+export function icePath(cells: readonly Cell[], pitch: number, size: number, inset: number) {
+  return cells
+    .map((c) => {
+      const x = inset + c.col * pitch;
+      const y = inset + c.row * pitch;
+      const line = (x1: number, y1: number, x2: number, y2: number) =>
+        `M${x + size * x1} ${y + size * y1}L${x + size * x2} ${y + size * y2}`;
+      return line(0.24, 0.52, 0.5, 0.26) + line(0.36, 0.76, 0.74, 0.38);
+    })
+    .join('');
+}
+
+/** The body and the bow of a small lock on each cell. */
+export function lockPaths(cells: readonly Cell[], pitch: number, size: number, inset: number) {
+  let body = '';
+  let bow = '';
+  for (const c of cells) {
+    const x = inset + c.col * pitch;
+    const y = inset + c.row * pitch;
+    const r = size * 0.06;
+    body += rect(x + size * 0.29, y + size * 0.46, size * 0.42, size * 0.3, {
+      tl: r,
+      tr: r,
+      br: r,
+      bl: r,
+    });
+    const b = size * 0.13;
+    bow += `M${x + size / 2 - b} ${y + size * 0.47}v${-size * 0.09}a${b} ${b} 0 0 1 ${b * 2} 0v${size * 0.09}`;
+  }
+  return { body, bow };
+}

@@ -17,10 +17,10 @@ import { Easing, useDerivedValue, useSharedValue, withTiming } from 'react-nativ
 import type { Scene } from '@/ui/scenes';
 import { colors, radius } from '@/ui/theme';
 import { motionFor, NONE, pieceCorner, type DragState, type Motion } from './drag';
-import { SIZE, type Board } from './game';
+import { SIZE, type Board, type CellState } from './game';
 import type { Layout } from './layout';
 import { PIECES, type Cell, type PieceId } from './pieces';
-import { cellsPath, piecePath, starsPath } from './shapes';
+import { cellsPath, icePath, lockPaths, piecePath, starsPath } from './shapes';
 
 /** What the last move did, for a short effect. */
 export interface MoveEffect {
@@ -28,6 +28,7 @@ export interface MoveEffect {
   placed: Cell[];
   cleared: Cell[];
   clearedStars: Cell[];
+  broken: Cell[];
 }
 
 interface Props {
@@ -54,9 +55,24 @@ const toPath = (svg: string): SkPath => Skia.Path.MakeFromSVGString(svg) ?? Skia
 export const GameCanvas = memo(function GameCanvas(props: Props) {
   const { layout, board, tray, batch, usable, scene, drag, effect, width, height } = props;
   const { pitch, cell, inset, boardX, boardY, boardSize } = layout;
-  const filled = useMemo(() => ALL.filter((_, i) => board[i] !== 'empty'), [board]);
-  const stars = useMemo(() => ALL.filter((_, i) => board[i] === 'star'), [board]);
-  const empty = useMemo(() => toPath(cellsPath(ALL, pitch, cell, inset)), [pitch, cell, inset]);
+  const { filled, stars, ice, locked } = useMemo(() => {
+    const of = (...kinds: CellState[]) => ALL.filter((_, i) => kinds.includes(board[i]!));
+    return { filled: of('block', 'star'), stars: of('star'), ice: of('ice'), locked: of('locked') };
+  }, [board]);
+  // Holes never change during a game, so this text is the same after every move.
+  const holes = board.map((c) => (c === 'hole' ? 1 : 0)).join('');
+  const empty = useMemo(
+    () =>
+      toPath(
+        cellsPath(
+          ALL.filter((_, i) => holes[i] === '0'),
+          pitch,
+          cell,
+          inset,
+        ),
+      ),
+    [holes, pitch, cell, inset],
+  );
 
   return (
     <Canvas
@@ -81,12 +97,13 @@ export const GameCanvas = memo(function GameCanvas(props: Props) {
           />
           <Path path={empty} color={colors.cell} />
           <Blocks layout={layout} scene={scene} cells={filled} stars={stars} />
+          <Specials layout={layout} ice={ice} locked={locked} />
           {effect && <Effect key={effect.id} layout={layout} scene={scene} effect={effect} />}
           {LINES.map((n) => (
-            <LineGlow key={`r${n}`} layout={layout} lit={drag.litRows} n={n} row />
+            <LineGlow key={`r${n}`} layout={layout} holes={holes} lit={drag.litRows} n={n} row />
           ))}
           {LINES.map((n) => (
-            <LineGlow key={`c${n}`} layout={layout} lit={drag.litCols} n={n} />
+            <LineGlow key={`c${n}`} layout={layout} holes={holes} lit={drag.litCols} n={n} />
           ))}
           {tray.map(
             (piece, slot) =>
@@ -147,8 +164,8 @@ const SceneArt = memo(function SceneArt({ scene, size }: { scene: Scene; size: n
         r={scene.sun.r * size}
         color={scene.sun.color}
       />
-      {layers.map((l) => (
-        <Path key={l.color} path={l.path} color={l.color} />
+      {layers.map((l, i) => (
+        <Path key={i} path={l.path} color={l.color} />
       ))}
     </>
   );
@@ -187,6 +204,37 @@ const Blocks = memo(function Blocks({ layout, scene, cells, stars }: BlocksProps
   );
 });
 
+interface SpecialsProps {
+  layout: Layout;
+  ice: Cell[];
+  locked: Cell[];
+}
+
+/** Ice and locked blocks. They hide the scene, so they stand out from normal blocks. */
+const Specials = memo(function Specials({ layout, ice, locked }: SpecialsProps) {
+  const { pitch, cell, inset } = layout;
+  const paths = useMemo(() => {
+    const lock = lockPaths(locked, pitch, cell, inset);
+    return {
+      ice: toPath(cellsPath(ice, pitch, cell, inset)),
+      marks: toPath(icePath(ice, pitch, cell, inset)),
+      locked: toPath(cellsPath(locked, pitch, cell, inset)),
+      body: toPath(lock.body),
+      bow: toPath(lock.bow),
+    };
+  }, [ice, locked, pitch, cell, inset]);
+  const line = { style: 'stroke', strokeWidth: cell * 0.07, strokeCap: 'round' } as const;
+  return (
+    <>
+      <Path path={paths.ice} color={colors.ice} />
+      <Path path={paths.marks} color={colors.iceMark} {...line} />
+      <Path path={paths.locked} color={colors.stone} />
+      <Path path={paths.body} color={WHITE} />
+      <Path path={paths.bow} color={WHITE} {...line} />
+    </>
+  );
+});
+
 /** A short flash on the placed cells, while cleared cells drift up and fade. */
 function Effect({ layout, scene, effect }: { layout: Layout; scene: Scene; effect: MoveEffect }) {
   const { pitch, cell, inset } = layout;
@@ -197,13 +245,10 @@ function Effect({ layout, scene, effect }: { layout: Layout; scene: Scene; effec
   const flash = useDerivedValue(() => 0.45 * Math.max(0, 1 - progress.get() * 1.8));
   const fade = useDerivedValue(() => 1 - progress.get());
   const drift = useDerivedValue(() => [{ translateY: -12 * progress.get() }]);
-  const placed = useMemo(
-    () =>
-      toPath(
-        cellsPath(effect.cleared.length > 0 ? effect.cleared : effect.placed, pitch, cell, inset),
-      ),
-    [effect, pitch, cell, inset],
-  );
+  const placed = useMemo(() => {
+    const cells = effect.cleared.length > 0 ? effect.cleared : effect.placed;
+    return toPath(cellsPath([...cells, ...effect.broken], pitch, cell, inset));
+  }, [effect, pitch, cell, inset]);
   return (
     <>
       {effect.cleared.length > 0 && (
@@ -227,15 +272,21 @@ function LineGlow({
   lit,
   n,
   row,
+  holes,
 }: {
   layout: Layout;
+  holes: string;
   lit: DragState['litRows'];
   n: number;
   row?: boolean;
 }) {
   const { pitch, cell, inset } = layout;
-  const long = pitch * SIZE - (pitch - cell) + 2;
-  const start = inset - 1;
+  // Boards with holes have shorter lines.
+  const inLine = LINES.filter((i) => holes[row ? n * SIZE + i : i * SIZE + n] === '0');
+  const first = inLine[0] ?? 0;
+  const last = inLine.at(-1) ?? 0;
+  const long = (last - first) * pitch + cell + 2;
+  const start = inset + first * pitch - 1;
   const across = inset + n * pitch - 1;
   const box = {
     x: row ? start : across,

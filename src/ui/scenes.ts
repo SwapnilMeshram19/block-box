@@ -1,11 +1,6 @@
-import type { ImageSourcePropType } from 'react-native';
-
 export interface Scene {
   name: string;
-  /** Square and tall pictures, for tiles and full-screen backgrounds. */
-  board: ImageSourcePropType;
-  tall: ImageSourcePropType;
-  /** The same scene as shapes, for the blocks. All places go from 0 to 1. */
+  /** All places go from 0 to 1. */
   sky: readonly { at: number; color: string }[];
   sun: { x: number; y: number; r: number; color: string };
   layers: readonly { color: string; points: readonly (readonly [number, number])[] }[];
@@ -13,8 +8,6 @@ export interface Scene {
 
 export const MOUNTAIN_DAWN: Scene = {
   name: 'Mountain dawn',
-  board: require('../../assets/scenes/mountain.png'),
-  tall: require('../../assets/scenes/mountain-tall.png'),
   sky: [
     { at: 0, color: '#3A4BB0' },
     { at: 0.22, color: '#7A4DB8' },
@@ -63,3 +56,9 @@ export const MOUNTAIN_DAWN: Scene = {
     },
   ],
 };
+
+/** One scene for every ten levels. Until the later scenes are chosen, they all use the first one. */
+const LEVEL_SCENES: readonly Scene[] = [MOUNTAIN_DAWN];
+
+export const sceneForLevel = (id: number): Scene =>
+  LEVEL_SCENES[Math.floor((id - 1) / 10)] ?? MOUNTAIN_DAWN;

@@ -2,6 +2,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
+import type { GameState } from '@/games/block-fit/game';
+
 export interface LevelResult {
   stars: 1 | 2 | 3;
   score: number;
@@ -9,11 +11,19 @@ export interface LevelResult {
 
 export interface Progress {
   blockFit: Record<number, LevelResult>;
+  /** Best score in endless mode, and the game that is still going. */
+  endlessBest: number;
+  endlessGame: GameState | null;
   vibration: boolean;
 }
 
 const KEY = 'block-box/progress/v1';
-let progress: Progress = { blockFit: {}, vibration: true };
+let progress: Progress = {
+  blockFit: {},
+  endlessBest: 0,
+  endlessGame: null,
+  vibration: true,
+};
 const listeners = new Set<() => void>();
 
 function change(next: Progress) {
@@ -37,6 +47,12 @@ function save(next: Progress) {
   );
 }
 
+/** The first level that is not won yet, or the last level when all are won. */
+export function currentLevel(results: Progress['blockFit'], count: number): number {
+  for (let id = 1; id <= count; id++) if (!results[id]) return id;
+  return count;
+}
+
 export const getProgress = () => progress;
 
 export function useProgress(): Progress {
@@ -51,6 +67,18 @@ export function useProgress(): Progress {
 }
 
 export const setVibration = (vibration: boolean) => save({ ...progress, vibration });
+
+/** Saves an endless game after each move, so that it is still there after a break. */
+export function saveEndless(game: GameState) {
+  save({
+    ...progress,
+    endlessBest: Math.max(progress.endlessBest, game.score),
+    endlessGame: game.status === 'playing' ? game : null,
+  });
+}
+
+/** Forgets the endless game that is still going. The best score stays. */
+export const dropEndlessGame = () => save({ ...progress, endlessGame: null });
 
 /** Keeps the best stars and the best score of all tries. */
 export function saveBlockFitWin(level: number, result: LevelResult) {

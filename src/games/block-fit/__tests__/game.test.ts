@@ -104,3 +104,40 @@ it('gives three, two or one star by moves used', () => {
   const level = make({});
   expect([2, 3, 4].map((n) => rating(level, n))).toEqual([3, 2, 1]);
 });
+
+describe('ice, locked blocks and holes', () => {
+  const rows = (...last: string[]) => [...EMPTY.slice(last.length), ...last];
+
+  it('breaks ice first, and clears the block with the next line', () => {
+    const level = make({ board: rows('~######.'), pieces: ['one', 'h4', 'h3', 'one'] });
+    const first = mustPlay(startLevel(level), { slot: 0, row: 7, col: 7 });
+    expect(first.broken).toEqual([{ row: 7, col: 0 }]);
+    expect(first.cleared).toHaveLength(7);
+    expect(first.state).toMatchObject({ iceTotal: 1, iceLeft: 0, status: 'won' });
+    expect(first.state.board[56]).toBe('block');
+  });
+
+  it('needs both the stars and the ice', () => {
+    const level = make({ board: rows('~.......', '*######.') });
+    const { state } = mustPlay(startLevel({ ...level, pieces: ['one', 'h4', 'h3'] }), {
+      slot: 0,
+      row: 7,
+      col: 7,
+    });
+    expect(state).toMatchObject({ starsLeft: 0, iceLeft: 1, status: 'playing' });
+  });
+
+  it('keeps locked blocks, and counts them as filled', () => {
+    const level = make({ board: rows('@*####..') });
+    const { state } = mustPlay(startLevel(level), { slot: 0, row: 7, col: 6 });
+    expect(state.status).toBe('won');
+    expect(state.board[56]).toBe('locked');
+    expect(state.board[57]).toBe('empty');
+  });
+
+  it('makes lines shorter where the board has holes', () => {
+    const board = parseBoard(rows('__####__', '__..##__'));
+    expect(canPlace(board, 'h2', 7, 0)).toBe(false);
+    expect(linesFrom(board, 'h2', 7, 2)).toEqual({ rows: [7], cols: [] });
+  });
+});

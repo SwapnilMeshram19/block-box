@@ -1,6 +1,7 @@
 /**
  * Makes candidate Block fit levels and keeps the ones that can be won and are the right difficulty.
  * Usage: npm run levels:make            (prints levels as code; does not change any file)
+ *        npm run levels:make -- 12 13   (only these levels)
  */
 import { PIECE_IDS, PIECES, type PieceId } from '../src/games/block-fit/pieces';
 import { type Level } from '../src/games/block-fit/game';
@@ -41,6 +42,60 @@ const MEDIUM: PieceId[] = [
 ];
 const ALL = PIECE_IDS;
 
+/** Boards that are not square. '_' is a hole. */
+const SHAPES = {
+  octagon: [
+    '__....__',
+    '_......_',
+    '........',
+    '........',
+    '........',
+    '........',
+    '_......_',
+    '__....__',
+  ],
+  cross: [
+    '__....__',
+    '__....__',
+    '........',
+    '........',
+    '........',
+    '........',
+    '__....__',
+    '__....__',
+  ],
+  ring: [
+    '........',
+    '........',
+    '........',
+    '...__...',
+    '...__...',
+    '........',
+    '........',
+    '........',
+  ],
+  waist: [
+    '........',
+    '........',
+    '_......_',
+    '__....__',
+    '__....__',
+    '_......_',
+    '........',
+    '........',
+  ],
+  corners: [
+    '_......_',
+    '........',
+    '........',
+    '........',
+    '........',
+    '........',
+    '........',
+    '_......_',
+  ],
+};
+
 interface Plan {
   id: number;
   stars: number;
@@ -50,6 +105,9 @@ interface Plan {
   win: [number, number];
   solve: [number, number];
   board?: string[];
+  ice?: number;
+  locked?: number;
+  shape?: keyof typeof SHAPES;
 }
 
 /** Difficulty rises slowly, with an easier level after each hard one. */
@@ -118,11 +176,145 @@ const PLANS: Plan[] = [
   { id: 8, stars: 6, fill: 24, pool: MEDIUM, slack: 4, win: [0.55, 0.65], solve: [7, 14] },
   { id: 9, stars: 5, fill: 20, pool: ALL, slack: 5, win: [0.65, 0.75], solve: [7, 14] },
   { id: 10, stars: 8, fill: 26, pool: ALL, slack: 4, win: [0.4, 0.52], solve: [9, 16] },
+  // Ice, first on its own and then with stars.
+  {
+    id: 11,
+    stars: 0,
+    fill: 0,
+    pool: EASY,
+    slack: 5,
+    win: [0.93, 1],
+    solve: [3, 6],
+    board: [
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '###..~##',
+      '##~..###',
+    ],
+  },
+  twist(12, { stars: 2, ice: 2, fill: 16, pool: EASY, win: [0.85, 0.95] }),
+  twist(13, { stars: 4, ice: 2, fill: 18, pool: EASY, win: [0.78, 0.88] }),
+  twist(14, { stars: 4, ice: 4, fill: 20, pool: MEDIUM, win: [0.65, 0.76] }),
+  twist(15, { stars: 6, ice: 4, fill: 24, pool: MEDIUM, win: [0.5, 0.62] }),
+  twist(16, { stars: 4, ice: 4, fill: 18, pool: MEDIUM, win: [0.7, 0.8] }),
+  twist(17, { stars: 6, ice: 4, fill: 22, pool: MEDIUM, win: [0.58, 0.68] }),
+  twist(18, { stars: 4, ice: 8, fill: 24, pool: MEDIUM, win: [0.48, 0.6] }),
+  twist(19, { stars: 6, ice: 4, fill: 20, pool: ALL, win: [0.6, 0.7] }),
+  twist(20, { stars: 8, ice: 6, fill: 26, pool: ALL, win: [0.36, 0.48] }),
+  // More ice and fuller boards.
+  twist(21, { stars: 4, ice: 4, fill: 18, pool: MEDIUM, win: [0.72, 0.82] }),
+  twist(22, { stars: 6, ice: 4, fill: 22, pool: ALL, win: [0.6, 0.7] }),
+  twist(23, { stars: 6, ice: 6, fill: 24, pool: ALL, win: [0.52, 0.62] }),
+  twist(24, { stars: 4, ice: 10, fill: 24, pool: ALL, win: [0.44, 0.55] }),
+  twist(25, { stars: 8, ice: 6, fill: 28, pool: ALL, win: [0.34, 0.45] }),
+  twist(26, { stars: 4, ice: 6, fill: 20, pool: ALL, win: [0.62, 0.72] }),
+  twist(27, { stars: 8, ice: 4, fill: 24, pool: ALL, win: [0.48, 0.58] }),
+  twist(28, { stars: 6, ice: 8, fill: 26, pool: ALL, win: [0.4, 0.5] }),
+  twist(29, { stars: 6, ice: 6, fill: 22, pool: ALL, win: [0.52, 0.62] }),
+  twist(30, { stars: 8, ice: 8, fill: 30, pool: ALL, win: [0.28, 0.4] }),
+  // Locked blocks from 31, and boards with holes from 35.
+  twist(31, { stars: 4, locked: 2, fill: 18, pool: EASY, win: [0.78, 0.9] }),
+  twist(32, { stars: 6, locked: 2, fill: 20, pool: MEDIUM, win: [0.62, 0.74] }),
+  twist(33, { stars: 4, ice: 4, locked: 2, fill: 20, pool: MEDIUM, win: [0.55, 0.66] }),
+  twist(34, { stars: 6, ice: 2, locked: 4, fill: 24, pool: ALL, win: [0.42, 0.54] }),
+  twist(35, { stars: 4, fill: 16, shape: 'octagon', pool: EASY, win: [0.75, 0.86] }),
+  twist(36, { stars: 6, fill: 18, shape: 'corners', pool: MEDIUM, win: [0.6, 0.72] }),
+  twist(37, { stars: 4, ice: 4, fill: 18, shape: 'cross', pool: EASY, win: [0.52, 0.64] }),
+  twist(38, { stars: 6, ice: 2, fill: 20, shape: 'ring', pool: MEDIUM, win: [0.44, 0.56] }),
+  twist(39, { stars: 4, ice: 2, fill: 16, shape: 'waist', pool: EASY, win: [0.6, 0.72] }),
+  twist(40, { stars: 8, ice: 6, locked: 4, fill: 28, pool: ALL, win: [0.28, 0.4] }),
+  // Everything together.
+  twist(41, {
+    stars: 4,
+    ice: 2,
+    locked: 2,
+    fill: 16,
+    shape: 'corners',
+    pool: EASY,
+    win: [0.64, 0.76],
+  }),
+  twist(42, {
+    stars: 4,
+    ice: 4,
+    locked: 4,
+    fill: 20,
+    shape: 'octagon',
+    pool: EASY,
+    win: [0.5, 0.62],
+  }),
+  twist(43, {
+    stars: 6,
+    ice: 4,
+    locked: 2,
+    fill: 20,
+    shape: 'ring',
+    pool: MEDIUM,
+    win: [0.42, 0.54],
+  }),
+  twist(44, {
+    stars: 6,
+    ice: 6,
+    locked: 2,
+    fill: 22,
+    shape: 'corners',
+    pool: ALL,
+    win: [0.34, 0.46],
+  }),
+  twist(45, {
+    stars: 6,
+    ice: 4,
+    locked: 2,
+    fill: 20,
+    shape: 'cross',
+    pool: EASY,
+    win: [0.28, 0.4],
+  }),
+  twist(46, {
+    stars: 4,
+    ice: 4,
+    locked: 2,
+    fill: 18,
+    shape: 'waist',
+    pool: EASY,
+    win: [0.52, 0.64],
+  }),
+  twist(47, { stars: 6, ice: 6, locked: 4, fill: 24, pool: ALL, win: [0.36, 0.48] }),
+  twist(48, {
+    stars: 6,
+    ice: 6,
+    locked: 2,
+    fill: 22,
+    shape: 'octagon',
+    pool: MEDIUM,
+    win: [0.28, 0.4],
+  }),
+  twist(49, { stars: 6, ice: 4, locked: 2, fill: 20, shape: 'ring', pool: ALL, win: [0.4, 0.52] }),
+  twist(50, {
+    stars: 8,
+    ice: 8,
+    locked: 4,
+    fill: 28,
+    shape: 'corners',
+    pool: ALL,
+    win: [0.2, 0.32],
+  }),
 ];
 
+/** Most levels after 10 share these limits. */
+function twist(id: number, plan: Omit<Plan, 'id' | 'slack' | 'solve'>): Plan {
+  return { id, slack: 4, solve: [6, 22], ...plan };
+}
+
 /** A left-right mirrored start, built from small shapes so it looks designed and not random. */
-function makeBoard(r: () => number, fill: number, stars: number): string[] {
-  const grid = Array.from({ length: 8 }, () => Array<string>(8).fill('.'));
+function makeBoard(r: () => number, plan: Plan): string[] {
+  const { fill, stars, ice = 0, locked = 0, shape } = plan;
+  const grid = shape
+    ? SHAPES[shape].map((l) => [...l])
+    : Array.from({ length: 8 }, () => Array<string>(8).fill('.'));
   const bits = EASY.filter((id) => PIECES[id].cols <= 3);
   let filled = 0;
   for (let tries = 0; filled < fill && tries < 60; tries++) {
@@ -151,6 +343,18 @@ function makeBoard(r: () => number, fill: number, stars: number): string[] {
       left--;
     }
   }
+  // Ice and locks go on blocks that have no star.
+  const plain = spots.filter(([row, col]) => grid[row]![col] === '#');
+  for (const [ch, wanted] of [
+    ['~', ice],
+    ['@', locked],
+  ] as const) {
+    for (let n = 0; n < wanted && plain.length; n += 2) {
+      const [row, col] = plain.splice(Math.floor(r() * plain.length), 1)[0]!;
+      grid[row]![col] = ch;
+      grid[row]![7 - col] = ch;
+    }
+  }
   return grid.map((l) => l.join(''));
 }
 
@@ -160,8 +364,10 @@ const full = (b: string[]) =>
 function find(plan: Plan): { level: Level; win: number; best: number } {
   for (let seed = plan.id * 100_000; ; seed++) {
     const r = rng(seed);
-    const board = plan.board ?? makeBoard(r, plan.fill, plan.stars);
-    if (full(board) || (board.join('').match(/\*/g) ?? []).length !== plan.stars) continue;
+    const board = plan.board ?? makeBoard(r, plan);
+    const has = (ch: string) => board.join('').split(ch).length - 1;
+    if (full(board) || has('*') !== plan.stars) continue;
+    if (!plan.board && (has('~') !== (plan.ice ?? 0) || has('@') !== (plan.locked ?? 0))) continue;
     const pieces = Array.from(
       { length: plan.solve[1] + plan.slack },
       () => plan.pool[Math.floor(r() * plan.pool.length)]!,
@@ -185,9 +391,9 @@ function find(plan: Plan): { level: Level; win: number; best: number } {
   }
 }
 
-const only = process.argv[2] ? Number(process.argv[2]) : null;
+const only = process.argv.slice(2).map(Number);
 for (const plan of PLANS) {
-  if (only && plan.id !== only) continue;
+  if (only.length && !only.includes(plan.id)) continue;
   const { level, win, best } = find(plan);
   console.error(
     `level ${level.id}: best ${best} moves of ${level.pieces.length}, casual win rate ${(win * 100).toFixed(0)}%`,

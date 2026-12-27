@@ -7,11 +7,11 @@ it('numbers the levels in order', () => {
 });
 
 describe.each(LEVELS.map((l) => [l.id, l] as const))('level %i', (_id, level) => {
-  it('starts with stars and no line already full', () => {
+  it('starts with a goal and no line already full', () => {
     const board = parseBoard(level.board);
     const at = (r: number, c: number) => board[r * 8 + c] !== 'empty';
     const eight = [0, 1, 2, 3, 4, 5, 6, 7];
-    expect(board).toContain('star');
+    expect(board.some((c) => c === 'star' || c === 'ice')).toBe(true);
     expect(eight.some((r) => eight.every((c) => at(r, c)))).toBe(false);
     expect(eight.some((c) => eight.every((r) => at(r, c)))).toBe(false);
   });

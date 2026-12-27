@@ -11,6 +11,9 @@ export const colors = {
   textDark: '#1A1636',
   starOff: '#4A4F86',
   gold: '#FFCB7D',
+  ice: '#D3DFEC',
+  iceMark: '#8FA9BD',
+  stone: '#565C98',
   switchOn: '#4CC0C4',
   blockEdge: 'rgba(255,255,255,0.38)',
 } as const;
