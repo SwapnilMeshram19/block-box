@@ -53,7 +53,7 @@ Ads will need this test app too, because Expo Go cannot show them.
 | --------------------- | ------------------------------------------------ |
 | `src/app`             | Screens. Each file is one screen                 |
 | `src/games/block-fit` | Block fit: rules, pieces, levels and play screen |
-| `src/ui`              | Shared look: colours, buttons, icons, scenes     |
+| `src/ui`              | Shared look: colours, buttons, icons, gems       |
 | `src/progress.ts`     | Saved stars, best scores and settings            |
 | `scripts`             | Level maker and solver                           |
 

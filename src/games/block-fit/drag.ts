@@ -25,7 +25,7 @@ export const NONE = -99;
  * How a drag feels. The piece floats above the finger so that it stays in view, and it moves a
  * little further than the finger, so the top of the board is easy to reach with one thumb.
  */
-const GAP_CELLS = 1.4;
+const GAP_CELLS = 1.7;
 const GAIN_X = 1.1;
 const GAIN_Y = 1.25;
 const LIFT = { duration: 90, easing: Easing.out(Easing.quad) };

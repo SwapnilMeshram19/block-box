@@ -1,6 +1,6 @@
-import { solve } from '../../../../scripts/solver';
-import { parseBoard, play, startLevel } from '../game';
+import { parseBoard, play, SIZE, startLevel } from '../game';
 import { LEVELS } from '../levels';
+import { SOLUTIONS } from './solutions';
 
 it('numbers the levels in order', () => {
   expect(LEVELS.map((l) => l.id)).toEqual(LEVELS.map((_, i) => i + 1));
@@ -9,19 +9,17 @@ it('numbers the levels in order', () => {
 describe.each(LEVELS.map((l) => [l.id, l] as const))('level %i', (_id, level) => {
   it('starts with a goal and no line already full', () => {
     const board = parseBoard(level.board);
-    const at = (r: number, c: number) => board[r * 8 + c] !== 'empty';
-    const eight = [0, 1, 2, 3, 4, 5, 6, 7];
+    const at = (r: number, c: number) => board[r * SIZE + c] !== 'empty';
+    const line = Array.from({ length: SIZE }, (_, i) => i);
     expect(board.some((c) => c === 'star' || c === 'ice')).toBe(true);
-    expect(eight.some((r) => eight.every((c) => at(r, c)))).toBe(false);
-    expect(eight.some((c) => eight.every((r) => at(r, c)))).toBe(false);
+    expect(line.some((r) => line.every((c) => at(r, c)))).toBe(false);
+    expect(line.some((c) => line.every((r) => at(r, c)))).toBe(false);
   });
 
   it('can be won with three stars, using the real game rules', () => {
-    const moves = solve(level, 600);
-    expect(moves).not.toBeNull();
     let state = startLevel(level);
-    for (const move of moves!) {
-      const result = play(state, move);
+    for (const [slot, row, col] of SOLUTIONS[level.id]!) {
+      const result = play(state, { slot, row, col });
       expect(result).not.toBeNull();
       state = result!.state;
     }

@@ -17,7 +17,8 @@ export interface Progress {
   vibration: boolean;
 }
 
-const KEY = 'block-box/progress/v1';
+/** v2 is for the 10 by 10 levels. Results from the first 8 by 8 levels do not count for them. */
+const KEY = 'block-box/progress/v2';
 let progress: Progress = {
   blockFit: {},
   endlessBest: 0,

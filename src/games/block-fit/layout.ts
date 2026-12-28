@@ -29,7 +29,7 @@ export function makeLayout(width: number, height: number): Layout {
   const pitch = Math.max(20, Math.floor((widest - INSET * 2 + GAP) / SIZE));
   const boardSize = pitch * SIZE - GAP + INSET * 2;
   // Tall enough for a piece of five cells at tray size.
-  const trayHeight = Math.max(MIN_TRAY, Math.min(pitch * 3.8, height - boardSize - BOTTOM));
+  const trayHeight = Math.max(MIN_TRAY, Math.min(pitch * 4.4, height - boardSize - BOTTOM));
   // Tall phones have space left over. Share it out, so nothing sits squeezed at the top.
   const spare = Math.max(0, height - boardSize - trayHeight - BOTTOM);
   const boardY = Math.round(Math.min(spare * 0.3, 48));

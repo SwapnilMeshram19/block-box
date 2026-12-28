@@ -7,7 +7,7 @@ function seeded(seed: number) {
 
 it('deals pieces that can be used, even on a nearly full board', () => {
   const board = parseBoard(
-    Array.from({ length: 8 }, (_, r) => '#'.repeat(r) + '.' + '#'.repeat(7 - r)),
+    Array.from({ length: SIZE }, (_, r) => '#'.repeat(r) + '.' + '#'.repeat(SIZE - 1 - r)),
   );
   for (let seed = 1; seed < 50; seed++) {
     const tray = dealPieces(board, seeded(seed));

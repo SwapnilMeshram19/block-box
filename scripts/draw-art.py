@@ -4,31 +4,27 @@ import subprocess
 import tempfile
 O = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', '')
 TMP = tempfile.mkdtemp()
-# Sky from top to bottom, then the sun and the far, middle and near mountains.
-ICON=([(0,'#4f74c4'),(.35,'#93a9dc'),(.6,'#f6bfa6'),(1,'#ffe2b8')],'#fff6dc','#a99fce','#7078bd','#465099')
-def mountain(w,h,sun=.13,colours=ICON):
-    sky,light,c1,c2,c3=colours
-    stops=''.join(f'<stop offset="{at}" stop-color="{c}"/>' for at,c in sky)
-    k=.55 if h>w else 1
-    pts=lambda s:' '.join(f"{a*w:.1f},{(b if b==1 else .62+(b-.62)*k)*h:.1f}" for a,b in s)
-    far=[(0,.62),(.18,.42),(.34,.58),(.55,.32),(.78,.60),(1,.44),(1,1),(0,1)]
-    mid=[(0,.74),(.25,.56),(.45,.74),(.70,.50),(1,.72),(1,1),(0,1)]
-    near=[(0,.90),(.20,.74),(.50,.90),(.82,.70),(1,.84),(1,1),(0,1)]
-    return f'''<defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1">{stops}</linearGradient></defs>
-<rect width="{w}" height="{h}" fill="url(#m)"/><circle cx="{.32*w}" cy="{(.38 if h<=w else .43)*h}" r="{sun*min(w,h)}" fill="{light}"/><polygon points="{pts(far)}" fill="{c1}"/><polygon points="{pts(mid)}" fill="{c2}"/><polygon points="{pts(near)}" fill="{c3}"/>'''
+def gem(x,y,c,colour):
+    """One cut gem, with the same faces as in src/games/block-fit/shapes.ts."""
+    i,r=c*.24,c*.1
+    face=lambda fill,*p:f'<polygon fill="{fill}" points="'+' '.join(f'{x+a:.1f},{y+b:.1f}' for a,b in p)+'"/>'
+    clip=f'g{x}-{y}'
+    return (f'<clipPath id="{clip}"><rect x="{x}" y="{y}" width="{c}" height="{c}" rx="{r}"/></clipPath><g clip-path="url(#{clip})"><rect x="{x}" y="{y}" width="{c}" height="{c}" fill="{colour}"/>'
+        +face('rgba(255,255,255,.5)',(0,0),(c,0),(c-i,i),(i,i))+face('rgba(255,255,255,.2)',(0,0),(i,i),(i,c-i),(0,c))
+        +face('rgba(26,8,64,.18)',(c,0),(c,c),(c-i,c-i),(c-i,i))+face('rgba(26,8,64,.35)',(0,c),(i,c-i),(c-i,c-i),(c,c))
+        +face('rgba(255,255,255,.25)',(i,i),(c-i,i),(i,c-i))+'</g>')
 def shot(name,w,h,body,transparent=False):
     f=os.path.join(TMP, name.replace('/', '_') + '.html')
     open(f,'w').write(f'<body style="margin:0"><svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" style="display:block">{body}</svg>')
     subprocess.run(['google-chrome','--headless=new','--no-sandbox','--disable-gpu','--hide-scrollbars']+(['--default-background-color=00000000'] if transparent else [])+[f'--window-size={w},{h}',f'--screenshot={O}{name}.png','file://'+f],capture_output=True)
-# icon: three blocks (an L) as windows onto the scene
+# icon: three gems in an L, and one empty place
 def blocks(c,g,x0,y0,fill=None):
-    cells=[(0,0),(0,1),(1,1)]
-    r=lambda x,y:f'<rect x="{x0+x*(c+g)}" y="{y0+y*(c+g)}" width="{c}" height="{c}" rx="{c*.18}"'
-    empty=r(1,0)+' fill="#181b3a"/>'
-    if fill: return ''.join(r(x,y)+f' fill="{fill}"/>' for x,y in cells)
-    s=2*c+g
-    return empty+f'<clipPath id="c">{"".join(r(x,y)+"/>" for x,y in cells)}</clipPath><g clip-path="url(#c)"><g transform="translate({x0} {y0})">{mountain(s,s,.17)}</g></g>'
-bg='<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232b68"/><stop offset="1" stop-color="#12142e"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#b)"/>'
+    cells=[(0,0,'#2f86f0'),(0,1,'#e5386d'),(1,1,'#f2cb2e')]
+    at=lambda x,y:(x0+x*(c+g),y0+y*(c+g))
+    r=lambda x,y,f:f'<rect x="{at(x,y)[0]}" y="{at(x,y)[1]}" width="{c}" height="{c}" rx="{c*.1}" fill="{f}"/>'
+    if fill: return ''.join(r(x,y,fill) for x,y,_ in cells)
+    return r(1,0,'#24155a')+''.join(gem(*at(x,y),c,k) for x,y,k in cells)
+bg='<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1d7a"/><stop offset="1" stop-color="#150b3a"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#b)"/>'
 shot('icon',1024,1024,bg+blocks(330,24,170,170))
 shot('android-icon-background',1024,1024,bg)
 shot('android-icon-foreground',1024,1024,blocks(220,16,284,284),True)

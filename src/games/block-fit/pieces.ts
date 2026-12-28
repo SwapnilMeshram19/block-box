@@ -51,6 +51,10 @@ function build(id: PieceId): Piece {
 
 export const PIECE_IDS = Object.keys(SHAPES) as PieceId[];
 
+/** Number of block colours. Every shape always has the same one. */
+export const GEM_COUNT = 8;
+export const gemOf = (id: PieceId): number => PIECE_IDS.indexOf(id) % GEM_COUNT;
+
 export const PIECES = Object.fromEntries(PIECE_IDS.map((id) => [id, build(id)])) as Record<
   PieceId,
   Piece

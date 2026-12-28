@@ -12,7 +12,6 @@ import {
 import { RoundButton } from '@/ui/Button';
 import { haptics } from '@/ui/haptics';
 import { Ice, Icon, Star } from '@/ui/Icon';
-import { sceneForLevel } from '@/ui/scenes';
 import { Header, Screen } from '@/ui/Screen';
 import { Txt } from '@/ui/Txt';
 import { colors } from '@/ui/theme';
@@ -26,6 +25,7 @@ import {
   movesLeft,
   play,
   rating,
+  SIZE,
   startEndless,
   startLevel,
   type Level,
@@ -57,7 +57,6 @@ interface Props {
 
 /** One try of one level. The parent gives it a new key to start again. */
 export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Props) {
-  const scene = sceneForLevel(level?.id ?? 1);
   const { endlessBest } = useProgress();
   const [state, setState] = useState(() =>
     level ? startLevel(level) : (getProgress().endlessGame ?? startEndless(dealPieces)),
@@ -90,6 +89,7 @@ export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Prop
         placed: PIECES[piece].cells.map((c) => ({ row: row + c.row, col: col + c.col })),
         cleared: result.cleared,
         broken: result.broken,
+        gems: result.state.gems,
         clearedStars: result.cleared.filter((c) => before.board[indexOf(c.row, c.col)] === 'star'),
       });
       if (result.cleared.length > 0) haptics.clear();
@@ -193,7 +193,7 @@ export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Prop
           {area && (
             <>
               <View
-                accessibilityLabel="8 by 8 board"
+                accessibilityLabel={`${SIZE} by ${SIZE} board`}
                 style={[
                   styles.place,
                   {
@@ -207,10 +207,10 @@ export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Prop
               <GameCanvas
                 {...area}
                 board={state.board}
+                gems={state.gems}
                 tray={state.tray}
                 batch={batch}
                 usable={usable}
-                scene={scene}
                 drag={drag}
                 effect={effect}
               />
@@ -253,7 +253,6 @@ export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Prop
       </Screen>
       {showEnd && level && state.status === 'won' && (
         <WinDialog
-          scene={scene}
           state={state}
           stars={rating(level, state.movesUsed)}
           best={getProgress().blockFit[level.id]?.score ?? state.score}
@@ -263,11 +262,10 @@ export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Prop
         />
       )}
       {showEnd && level && state.status !== 'won' && (
-        <FailDialog scene={scene} state={state} onAgain={onRestart} onLevels={onLevels} />
+        <FailDialog state={state} onAgain={onRestart} onLevels={onLevels} />
       )}
       {showEnd && !level && (
         <EndlessDialog
-          scene={scene}
           state={state}
           best={endlessBest}
           isNewBest={state.score > oldBest}
@@ -277,7 +275,6 @@ export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Prop
       )}
       {showGoal && level && (
         <GoalDialog
-          scene={scene}
           level={level}
           state={state}
           onPlay={() => setShowGoal(false)}
@@ -285,12 +282,7 @@ export function BlockFitGame({ level, intro, onNext, onLevels, onRestart }: Prop
         />
       )}
       {paused && !showEnd && (
-        <PauseDialog
-          scene={scene}
-          onResume={() => setPaused(false)}
-          onRestart={restart}
-          onLevels={onLevels}
-        />
+        <PauseDialog onResume={() => setPaused(false)} onRestart={restart} onLevels={onLevels} />
       )}
     </View>
   );

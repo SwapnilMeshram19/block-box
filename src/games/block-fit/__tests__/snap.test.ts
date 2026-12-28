@@ -27,7 +27,7 @@ it('agrees with the game rules for every piece, place and level', () => {
 });
 
 it('snaps to a place close by, and not further', () => {
-  const filled = Array<number>(64).fill(0);
+  const filled = Array<number>(SIZE * SIZE).fill(0);
   expect(snap(filled, PIECES.h2.cells, 2.4, 3.2)).toEqual({ row: 2, col: 3 });
   expect(snap(filled, PIECES.h2.cells, -1, 0)).toEqual({ row: 0, col: 0 });
   expect(snap(filled, PIECES.h2.cells, -1.5, 0)).toBeNull();

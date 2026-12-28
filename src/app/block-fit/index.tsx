@@ -9,15 +9,14 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
-import { Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 import { LEVELS } from '@/games/block-fit/levels';
-import { cellsPath } from '@/games/block-fit/shapes';
+import { cellsPath, CORNER } from '@/games/block-fit/shapes';
 import { currentLevel, useProgress, type Progress } from '@/progress';
 import { Button, RoundButton } from '@/ui/Button';
 import { Icon, Star } from '@/ui/Icon';
-import { SceneArt } from '@/ui/SceneArt';
-import { sceneForLevel } from '@/ui/scenes';
+import { GemArt } from '@/ui/GemArt';
 import { Header, Screen } from '@/ui/Screen';
 import { Txt } from '@/ui/Txt';
 import { colors, radius } from '@/ui/theme';
@@ -115,7 +114,10 @@ interface PartProps {
   results: Progress['blockFit'];
 }
 
-/** Ten levels. The levels that are won, and the current one, are windows onto their scene. */
+/** Gem colour of each part of the map. */
+const PART_GEMS = [4, 1, 2, 6, 0];
+
+/** Ten levels. The levels that are won, and the current one, are gems. */
 function Part({ part, width, current, results }: PartProps) {
   const levels = LEVELS.slice(part * PART, (part + 1) * PART);
   const first = levels[0]!.id;
@@ -124,9 +126,16 @@ function Part({ part, width, current, results }: PartProps) {
   const height = Math.ceil(levels.length / COLUMNS) * pitch - GAP;
   const isLit = (id: number) => !!results[id] || id === current;
   const lit = levels.flatMap((l, i) =>
-    isLit(l.id) ? [{ row: Math.floor(i / COLUMNS), col: i % COLUMNS }] : [],
+    isLit(l.id)
+      ? [
+          {
+            row: Math.floor(i / COLUMNS),
+            col: i % COLUMNS,
+            gem: PART_GEMS[part % PART_GEMS.length]!,
+          },
+        ]
+      : [],
   );
-  const window = cellsPath(lit, pitch, tile, 0);
   return (
     <>
       <View style={[styles.row, styles.section]}>
@@ -136,15 +145,19 @@ function Part({ part, width, current, results }: PartProps) {
       </View>
       <View>
         {lit.length > 0 && (
-          <SceneArt
-            scene={sceneForLevel(first)}
-            width={width}
-            height={height}
-            window={window}
-            style={StyleSheet.absoluteFill}
-          >
-            <Path d={window} fill={colors.textDark} opacity={0.32} />
-          </SceneArt>
+          <>
+            <GemArt
+              cells={lit}
+              pitch={pitch}
+              size={tile}
+              width={width}
+              height={height}
+              style={StyleSheet.absoluteFill}
+            />
+            <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
+              <Path d={cellsPath(lit, pitch, tile, 0)} fill={colors.textDark} opacity={0.3} />
+            </Svg>
+          </>
         )}
         <View style={styles.grid}>
           {levels.map(({ id }) => {
@@ -160,7 +173,7 @@ function Part({ part, width, current, results }: PartProps) {
                 onPress={() => open(id)}
                 style={({ pressed }) => [
                   styles.tile,
-                  { width: tile, height: tile, borderRadius: tile * 0.18 },
+                  { width: tile, height: tile, borderRadius: tile * CORNER },
                   !isLit(id) && styles.unlit,
                   id === current && styles.current,
                   pressed && styles.pressed,

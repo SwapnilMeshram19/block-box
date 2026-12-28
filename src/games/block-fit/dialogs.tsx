@@ -1,30 +1,51 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Button, RoundButton } from '@/ui/Button';
 import { Ice, Lock, Star } from '@/ui/Icon';
-import { SceneArt } from '@/ui/SceneArt';
-import type { Scene } from '@/ui/scenes';
+import { GemArt, type Gem } from '@/ui/GemArt';
 import { Txt } from '@/ui/Txt';
 import { VibrationSwitch } from '@/ui/VibrationSwitch';
 import { colors, radius } from '@/ui/theme';
 import type { GameState, Level } from './game';
 
 interface DialogProps {
-  scene: Scene;
-  shade: number;
   above?: ReactNode;
   onClose?: () => void;
   children: ReactNode;
 }
 
-function Dialog({ scene, shade, above, onClose, children }: DialogProps) {
+/** A few quiet gems along the top and bottom edges of the screen. */
+const BACKDROP: readonly Gem[] = [
+  { row: 0, col: 0, gem: 4 },
+  { row: 0, col: 1, gem: 4 },
+  { row: 1, col: 0, gem: 1 },
+  { row: 0, col: 5, gem: 6 },
+  { row: 11, col: 0, gem: 5 },
+  { row: 11, col: 4, gem: 0 },
+  { row: 11, col: 5, gem: 0 },
+  { row: 10, col: 5, gem: 3 },
+];
+
+function Dialog({ above, onClose, children }: DialogProps) {
   const { width, height } = useWindowDimensions();
   return (
     <Animated.View entering={FadeIn.duration(220)} accessibilityViewIsModal style={styles.cover}>
-      <SceneArt scene={scene} width={width} height={height} style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0C0E22', opacity: shade }]} />
+      <LinearGradient
+        colors={[colors.backgroundTop, colors.backgroundBottom]}
+        style={StyleSheet.absoluteFill}
+      />
+      <GemArt
+        cells={BACKDROP}
+        pitch={width / 6}
+        size={width / 6 - 6}
+        inset={3}
+        width={width}
+        height={height}
+        style={styles.backdrop}
+      />
       {above}
       <View style={styles.panel}>
         {children}
@@ -81,18 +102,17 @@ const NEWS: Record<number, { icon: ReactNode; text: string }> = {
 };
 
 interface GoalProps {
-  scene: Scene;
   level: Level;
   state: GameState;
   onPlay: () => void;
   onClose: () => void;
 }
 
-export function GoalDialog({ scene, level, state, onPlay, onClose }: GoalProps) {
+export function GoalDialog({ level, state, onPlay, onClose }: GoalProps) {
   const { starsTotal, iceTotal } = state;
   const news = NEWS[level.id];
   return (
-    <Dialog scene={scene} shade={0.5} onClose={onClose}>
+    <Dialog onClose={onClose}>
       <Title>{`Level ${level.id}`}</Title>
       <Txt size={18} style={[styles.centre, styles.gapTop]}>
         Your goal
@@ -120,7 +140,6 @@ export function GoalDialog({ scene, level, state, onPlay, onClose }: GoalProps) 
 }
 
 interface EndlessProps {
-  scene: Scene;
   state: GameState;
   best: number;
   isNewBest: boolean;
@@ -128,9 +147,9 @@ interface EndlessProps {
   onLevels: () => void;
 }
 
-export function EndlessDialog({ scene, state, best, isNewBest, onAgain, onLevels }: EndlessProps) {
+export function EndlessDialog({ state, best, isNewBest, onAgain, onLevels }: EndlessProps) {
   return (
-    <Dialog scene={scene} shade={0.3}>
+    <Dialog>
       <Title>{isNewBest ? 'New best score' : 'Out of space'}</Title>
       <Txt size={18} style={[styles.centre, styles.gapTop]}>
         Score
@@ -169,7 +188,6 @@ function Facts({ facts }: { facts: [value: string, label: string][] }) {
 }
 
 interface WinProps {
-  scene: Scene;
   state: GameState;
   stars: 1 | 2 | 3;
   best: number;
@@ -178,16 +196,14 @@ interface WinProps {
   onLevels: () => void;
 }
 
-export function WinDialog({ scene, state, stars, best, onNext, onAgain, onLevels }: WinProps) {
+export function WinDialog({ state, stars, best, onNext, onAgain, onLevels }: WinProps) {
   return (
     <Dialog
-      scene={scene}
-      shade={0.1}
       above={
         <View style={styles.stars} accessibilityLabel={`${stars} of 3 stars`}>
           {[0, 1, 2].map((i) => (
             <View key={i} style={i === 1 ? styles.bigStar : null}>
-              <Star size={i === 1 ? 80 : 60} color={i < stars ? '#FFF0C4' : '#4A4F9A'} />
+              <Star size={i === 1 ? 80 : 60} color={i < stars ? colors.gold : colors.starOff} />
             </View>
           ))}
         </View>
@@ -220,13 +236,12 @@ export function WinDialog({ scene, state, stars, best, onNext, onAgain, onLevels
 }
 
 interface FailProps {
-  scene: Scene;
   state: GameState;
   onAgain: () => void;
   onLevels: () => void;
 }
 
-export function FailDialog({ scene, state, onAgain, onLevels }: FailProps) {
+export function FailDialog({ state, onAgain, onLevels }: FailProps) {
   const { starsLeft, iceLeft, status } = state;
   const toGo = [
     starsLeft > 0 && `${starsLeft} ${starsLeft === 1 ? 'star' : 'stars'}`,
@@ -234,7 +249,7 @@ export function FailDialog({ scene, state, onAgain, onLevels }: FailProps) {
   ].filter(Boolean);
   const why = status === 'noSpace' ? 'No room left' : 'No pieces left';
   return (
-    <Dialog scene={scene} shade={0.5}>
+    <Dialog>
       <Title>{status === 'noSpace' ? 'Out of space' : 'Out of moves'}</Title>
       <Txt size={17} style={[styles.centre, styles.gapTop]}>
         {`${why}, ${toGo.join(' and ')} to go`}
@@ -252,15 +267,14 @@ export function FailDialog({ scene, state, onAgain, onLevels }: FailProps) {
 }
 
 interface PauseProps {
-  scene: Scene;
   onResume: () => void;
   onRestart: () => void;
   onLevels: () => void;
 }
 
-export function PauseDialog({ scene, onResume, onRestart, onLevels }: PauseProps) {
+export function PauseDialog({ onResume, onRestart, onLevels }: PauseProps) {
   return (
-    <Dialog scene={scene} shade={0.5}>
+    <Dialog>
       <Title>Paused</Title>
       <VibrationSwitch />
       <View style={styles.buttons}>
@@ -296,6 +310,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
+  backdrop: { position: 'absolute', opacity: 0.4 },
   close: { position: 'absolute', top: -14, right: -10 },
   panel: {
     width: '100%',

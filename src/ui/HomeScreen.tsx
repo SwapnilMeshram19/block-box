@@ -8,15 +8,14 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { Path } from 'react-native-svg';
 
 import { LEVELS } from '@/games/block-fit/levels';
 import { PIECES } from '@/games/block-fit/pieces';
 import { cellsPath, piecePath } from '@/games/block-fit/shapes';
 import { currentLevel, useProgress } from '@/progress';
 import { Button, RoundButton } from './Button';
-import { SceneArt } from './SceneArt';
-import { sceneForLevel } from './scenes';
+import { GemArt, type Gem } from './GemArt';
 import { Screen } from './Screen';
 import { Txt } from './Txt';
 import { colors, radius } from './theme';
@@ -58,7 +57,7 @@ export default function HomeScreen() {
             accessibilityLabel="Block fit, all levels"
             onPress={() => router.push('/block-fit')}
           >
-            <BlockFitArt width={width} level={level} />
+            <BlockFitArt width={width} />
             <View style={styles.cardText}>
               <Txt size={24} weight="semibold">
                 Block fit
@@ -117,54 +116,45 @@ export default function HomeScreen() {
   );
 }
 
-const COLUMNS = 8;
-const ROWS = 4;
-/** Empty places in the picture, and the piece in the hand that would fill two of them. */
-const GAPS = ['0,1', '0,3', '0,4', '0,5', '0,6', '1,0', '1,6'];
-const HELD = PIECES.cornerTR.cells;
+/** The picture on the card: gem numbers, and a dot for an empty place. */
+const PICTURE = ['1.4...22', '.0446.25', '00335.55', '71133666'];
+/** The piece in the hand, which would fit in the picture. */
+const HELD: readonly Gem[] = PIECES.cornerTR.cells.map((c) => ({ ...c, gem: 7 }));
 
-function BlockFitArt({ width, level }: { width: number; level: number }) {
-  const scene = sceneForLevel(level);
-  const inset = 4;
-  const pitch = (width - inset * 2 + 3) / COLUMNS;
+function BlockFitArt({ width }: { width: number }) {
+  const inset = 5;
+  const pitch = (width - inset * 2 + 3) / PICTURE[0]!.length;
   const cell = pitch - 3;
-  const height = pitch * ROWS + inset;
-  const all = Array.from({ length: ROWS * COLUMNS }, (_, i) => ({
-    row: Math.floor(i / COLUMNS),
-    col: i % COLUMNS,
-  }));
-  const isGap = (c: { row: number; col: number }) => GAPS.includes(`${c.row},${c.col}`);
-  const corner = Math.round(cell * 0.18);
-  // The piece shows the part of the scene near the sun, and floats at the top right.
-  const from = pitch * 1.3;
-  const held = (grow: number) => piecePath(HELD, pitch, corner, from, grow);
+  const height = pitch * PICTURE.length + inset;
+  const all = PICTURE.flatMap((line, row) => [...line].map((ch, col) => ({ row, col, ch })));
+  const gems = all.filter((c) => c.ch !== '.').map((c) => ({ ...c, gem: Number(c.ch) }));
+  // Room around the held piece for its white edge.
+  const edge = 4;
   return (
     <View style={{ height, marginTop: pitch * 0.45 }}>
-      <SceneArt
-        scene={scene}
-        width={width}
-        height={height}
-        window={cellsPath(
-          all.filter((c) => !isGap(c)),
-          pitch,
-          cell,
-          inset,
-        )}
-      >
-        <Path d={cellsPath(all.filter(isGap), pitch, cell, inset)} fill={colors.cell} />
-      </SceneArt>
-      <View style={[styles.held, { left: inset + pitch * 5.12 - from, top: -pitch * 0.4 - from }]}>
-        <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-          <Path d={held(3)} fill={colors.text} />
-        </Svg>
-        <SceneArt
-          scene={scene}
-          width={width}
-          height={height}
-          window={held(0)}
-          style={StyleSheet.absoluteFill}
+      <GemArt cells={gems} pitch={pitch} size={cell} inset={inset} width={width} height={height}>
+        <Path
+          d={cellsPath(
+            all.filter((c) => c.ch === '.'),
+            pitch,
+            cell,
+            inset,
+          )}
+          fill={colors.cell}
         />
-      </View>
+      </GemArt>
+      <GemArt
+        cells={HELD}
+        pitch={pitch}
+        size={cell}
+        inset={edge}
+        width={pitch * 2 + edge * 2}
+        height={pitch * 2 + edge * 2}
+        style={[styles.held, { left: pitch * 4.1, top: -pitch * 0.4 }]}
+      >
+        <Path d={piecePath(HELD, pitch, 4, edge - 1.5, 3)} fill={colors.text} />
+        <Path d={piecePath(HELD, pitch, 4, edge - 1.5)} fill={colors.board} />
+      </GemArt>
     </View>
   );
 }

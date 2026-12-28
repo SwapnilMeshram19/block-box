@@ -9,9 +9,9 @@
  * never clears, but it counts as filled in its line. Some boards have holes, so their lines are
  * shorter. A level is won when all stars are collected and all ice is broken.
  */
-import { PIECES, type Cell, type PieceId } from './pieces';
+import { GEM_COUNT, gemOf, PIECES, type Cell, type PieceId } from './pieces';
 
-export const SIZE = 8;
+export const SIZE = 10;
 export const TRAY_SIZE = 3;
 
 export type CellState = 'empty' | 'block' | 'star' | 'ice' | 'locked' | 'hole';
@@ -19,7 +19,7 @@ export type Board = readonly CellState[];
 
 export interface Level {
   id: number;
-  /** 8 lines of 8, with the characters in CELLS. */
+  /** 10 lines of 10, with the characters in CELLS. */
   board: readonly string[];
   /** Every piece the player gets, in order. Its length is the number of moves. */
   pieces: readonly PieceId[];
@@ -34,6 +34,8 @@ export interface GameState {
   /** Null in endless mode, which has no goals and no move limit. */
   level: Level | null;
   board: Board;
+  /** Block colour of each cell. It means nothing where the cell is empty. */
+  gems: readonly number[];
   tray: readonly (PieceId | null)[];
   /** Index in level.pieces of the next piece that has not reached the tray. */
   next: number;
@@ -68,7 +70,7 @@ const CELLS: Record<string, CellState> = {
 
 export function parseBoard(lines: readonly string[]): Board {
   if (lines.length !== SIZE || lines.some((l) => l.length !== SIZE)) {
-    throw new Error('A board needs 8 lines of 8 cells.');
+    throw new Error(`A board needs ${SIZE} lines of ${SIZE} cells.`);
   }
   return [...lines.join('')].map((ch) => {
     const cell = CELLS[ch];
@@ -76,6 +78,13 @@ export function parseBoard(lines: readonly string[]): Board {
     return cell;
   });
 }
+
+/** Colours for the blocks that a level starts with: small groups, the same on both sides. */
+const startGems = Array.from({ length: SIZE * SIZE }, (_, i) => {
+  const col = i % SIZE;
+  const side = Math.min(col, SIZE - 1 - col);
+  return (Math.floor(i / SIZE / 2) * 3 + Math.floor(side / 2)) % GEM_COUNT;
+});
 
 const count = (board: Board, kind: CellState) => board.filter((c) => c === kind).length;
 
@@ -142,6 +151,7 @@ export function startLevel(level: Level): GameState {
   return {
     level,
     board,
+    gems: startGems,
     tray: Array.from({ length: TRAY_SIZE }, (_, i) => level.pieces[i] ?? null),
     next: Math.min(TRAY_SIZE, level.pieces.length),
     movesUsed: 0,
@@ -171,6 +181,7 @@ export function startEndless(deal: Deal): GameState {
   return {
     level: null,
     board,
+    gems: startGems,
     tray: deal(board),
     next: TRAY_SIZE,
     movesUsed: 0,
@@ -207,6 +218,11 @@ export function play(state: GameState, move: Move, deal?: Deal): MoveResult | nu
     }
   }
 
+  const gems = [...state.gems];
+  for (const c of PIECES[piece].cells) {
+    gems[indexOf(move.row + c.row, move.col + c.col)] = gemOf(piece);
+  }
+
   let tray = state.tray.map((p, i) => (i === move.slot ? null : p));
   let next = state.next;
   if (tray.every((p) => p === null)) {
@@ -237,6 +253,7 @@ export function play(state: GameState, move: Move, deal?: Deal): MoveResult | nu
     state: {
       ...state,
       board,
+      gems,
       tray,
       next,
       movesUsed: state.movesUsed + 1,

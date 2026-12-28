@@ -24,6 +24,9 @@ function rect(x: number, y: number, w: number, h: number, c: Corners): string {
   ].join('');
 }
 
+/** Corner size, as a part of the cell. */
+export const CORNER = 0.1;
+
 /** Separate rounded squares, as on the board. `shrink` makes each one smaller on every side. */
 export function cellsPath(
   cells: readonly Cell[],
@@ -32,7 +35,7 @@ export function cellsPath(
   inset: number,
   shrink = 0,
 ) {
-  const r = Math.max(0, size * 0.18 - shrink);
+  const r = Math.max(0, size * CORNER - shrink);
   const s = size - shrink * 2;
   return cells
     .map((c) =>
@@ -127,4 +130,38 @@ export function lockPaths(cells: readonly Cell[], pitch: number, size: number, i
     bow += `M${x + size / 2 - b} ${y + size * 0.47}v${-size * 0.09}a${b} ${b} 0 0 1 ${b * 2} 0v${size * 0.09}`;
   }
   return { body, bow };
+}
+
+/** Which faces of a gem there are. `facets` in the theme has their colours. */
+export const FACES = ['top', 'left', 'right', 'bottom', 'shine'] as const;
+
+/** The cut faces of a gem on each cell, one path for each face. They go over the plain colour. */
+export function facetPaths(
+  cells: readonly Cell[],
+  pitch: number,
+  size: number,
+  inset: number,
+): Record<(typeof FACES)[number], string> {
+  const i = size * 0.24;
+  const j = size - i;
+  // Keeps the points of the faces inside the round corners.
+  const k = size * CORNER * 0.3;
+  const m = size - k;
+  const each = (...points: [number, number][]) =>
+    cells
+      .map((c) => {
+        const x = inset + c.col * pitch;
+        const y = inset + c.row * pitch;
+        return `M${points.map(([a, b]) => `${(x + a).toFixed(2)} ${(y + b).toFixed(2)}`).join('L')}Z`;
+      })
+      .join('');
+  const e = size;
+  const r = size * CORNER;
+  return {
+    top: each([r, 0], [e - r, 0], [m, k], [j, i], [i, i], [k, k]),
+    left: each([0, r], [k, k], [i, i], [i, j], [k, m], [0, e - r]),
+    right: each([e, r], [m, k], [j, i], [j, j], [m, m], [e, e - r]),
+    bottom: each([r, e], [k, m], [i, j], [j, j], [m, m], [e - r, e]),
+    shine: each([i, i], [j, i], [i, j]),
+  };
 }

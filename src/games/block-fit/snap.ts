@@ -3,7 +3,7 @@ import { SIZE, type Board } from './game';
 import type { Cell } from './pieces';
 
 /** How far, in cells, a piece can be from a free place and still snap to it. */
-const SNAP = 1.1;
+const SNAP = 1.25;
 
 export const toFilled = (board: Board): number[] => board.map((c) => (c === 'empty' ? 0 : 1));
 
